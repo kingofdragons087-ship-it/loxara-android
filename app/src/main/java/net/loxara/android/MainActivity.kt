@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -81,6 +82,7 @@ private val DayMuted = Color(0xFF706A7C)
 private val Purple = Color(0xFF8B6BD6)
 
 private const val SEARCH_ENDPOINT = "https://www.loxara.net/game-search?q="
+private const val LIBRARY_ENDPOINT = "https://www.loxara.net/game-library"
 private val mainHandler = Handler(Looper.getMainLooper())
 private val imageExecutor = Executors.newFixedThreadPool(3)
 
@@ -88,7 +90,9 @@ private data class LoxaraGame(
     val title: String,
     val image: String,
     val type: String,
-    val url: String
+    val url: String,
+    val description: String = "",
+    val platform: String = "PC"
 )
 
 private data class SearchResponse(
@@ -228,6 +232,69 @@ private suspend fun searchLoxaraGames(query: String): SearchResponse =
         }
     }
 
+
+
+private suspend fun fetchLoxaraLibrary(): SearchResponse =
+    withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(LIBRARY_ENDPOINT).openConnection()
+                as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/0.2.0")
+            }
+
+            if (connection.responseCode !in 200..299) {
+                return@withContext SearchResponse(
+                    emptyList(),
+                    "تعذّر تحميل المكتبة. حاول مرة أخرى."
+                )
+            }
+
+            val body = connection.inputStream.bufferedReader().use {
+                it.readText()
+            }
+            val array = JSONObject(body).optJSONArray("results")
+                ?: return@withContext SearchResponse(
+                    emptyList(),
+                    "استجابة مكتبة الألعاب غير متوقعة."
+                )
+
+            val games = buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val title = item.optString("title").trim()
+                    val pageUrl = item.optString("url").trim()
+
+                    if (title.isBlank() || !isSafeLoxaraPage(pageUrl)) continue
+
+                    add(
+                        LoxaraGame(
+                            title = title,
+                            image = item.optString("image").trim(),
+                            type = item.optString("type", "مجاني").trim(),
+                            url = pageUrl,
+                            description = item.optString("description", "").trim(),
+                            platform = item.optString("platform", "PC").trim()
+                        )
+                    )
+                }
+            }
+
+            SearchResponse(games)
+        } catch (_: Exception) {
+            SearchResponse(
+                emptyList(),
+                "تعذّر الاتصال بمكتبة LOXARA. تحقق من الإنترنت."
+            )
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
 private fun isSafeLoxaraPage(value: String): Boolean {
     return try {
         val uri = Uri.parse(value)
@@ -249,6 +316,13 @@ private fun LoxaraHome(
     var loading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var hasSearched by remember { mutableStateOf(false) }
+
+    var libraryGames by remember { mutableStateOf<List<LoxaraGame>>(emptyList()) }
+    var libraryLoading by remember { mutableStateOf(true) }
+    var libraryError by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf("الكل") }
+    var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
+
 
     val context = LocalContext.current
     val platforms = listOf(
@@ -281,6 +355,19 @@ private fun LoxaraHome(
         errorMessage = result.error
         hasSearched = true
         loading = false
+    }
+
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val result = fetchLoxaraLibrary()
+            if (result.error == null || libraryGames.isEmpty()) {
+                libraryGames = result.games
+                libraryError = result.error
+            }
+            libraryLoading = false
+            delay(60_000)
+        }
     }
 
     Column(
@@ -588,6 +675,126 @@ private fun LoxaraHome(
             }
         }
 
+
+        Spacer(Modifier.height(30.dp))
+
+        Text(
+            "مكتبة الألعاب",
+            modifier = Modifier.fillMaxWidth(),
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Black,
+            color = accent,
+            textAlign = TextAlign.End
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "الألعاب المنشورة على موقع LOXARA",
+            modifier = Modifier.fillMaxWidth(),
+            fontSize = 13.sp,
+            color = mutedColor,
+            textAlign = TextAlign.End
+        )
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("الكل", "مجاني", "حصري", "VVIP").forEach { category ->
+                if (selectedCategory == category) {
+                    Button(
+                        onClick = { selectedCategory = category },
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        Text(category)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { selectedCategory = category },
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = textColor)
+                    ) {
+                        Text(category)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        when {
+            libraryLoading && libraryGames.isEmpty() -> {
+                CircularProgressIndicator(color = accent)
+            }
+            libraryGames.isEmpty() -> {
+                MessageCard(
+                    text = libraryError ?: "لا توجد ألعاب متاحة حاليًا.",
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    mutedColor = mutedColor
+                )
+            }
+            else -> {
+                val filteredLibrary = libraryGames.filter { game ->
+                    selectedCategory == "الكل" ||
+                        game.type.contains(selectedCategory, ignoreCase = true)
+                }
+
+                Text(
+                    "${filteredLibrary.size} لعبة",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = mutedColor,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(10.dp))
+
+                if (filteredLibrary.isEmpty()) {
+                    MessageCard(
+                        text = "لا توجد ألعاب ضمن هذا التصنيف حاليًا.",
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        mutedColor = mutedColor
+                    )
+                } else {
+                    filteredLibrary.forEach { game ->
+                        GameCard(
+                            game = game,
+                            cardColor = cardColor,
+                            textColor = textColor,
+                            mutedColor = mutedColor,
+                            accent = accent,
+                            onOpen = { selectedGame = game }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            }
+        }
+
+        selectedGame?.let { game ->
+            GameDetailsDialog(
+                game = game,
+                onDismiss = { selectedGame = null },
+                onOpenWebsite = {
+                    if (isSafeLoxaraPage(game.url)) {
+                        try {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(game.url))
+                            )
+                        } catch (_: Exception) {
+                            errorMessage = "تعذّر فتح صفحة اللعبة."
+                        }
+                    } else {
+                        errorMessage = "رابط صفحة اللعبة غير صالح."
+                    }
+                }
+            )
+        }
+
         Spacer(Modifier.height(28.dp))
 
         Box(
@@ -652,6 +859,82 @@ private fun MessageCard(
                 textAlign = TextAlign.Center,
                 color = if (text.startsWith("تعذّر")) textColor else mutedColor
             )
+        }
+    }
+}
+
+@Composable
+private fun GameDetailsDialog(
+    game: LoxaraGame,
+    onDismiss: () -> Unit,
+    onOpenWebsite: () -> Unit
+) {
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val cardColor = MaterialTheme.colorScheme.surface
+    val accent = MaterialTheme.colorScheme.primary
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                GameImage(
+                    imageUrl = game.image,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(190.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    game.title,
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "التصنيف: ${game.type} • المنصة: ${game.platform}",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = accent,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    game.description.ifBlank { "لا يتوفر وصف إضافي لهذه اللعبة." },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = mutedColor,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = onOpenWebsite,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent)
+                ) {
+                    Text("فتح صفحة اللعبة على الموقع")
+                }
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("إغلاق")
+                }
+            }
         }
     }
 }
