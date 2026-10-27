@@ -874,8 +874,6 @@ private fun InAppTranslationPage(
 ) {
     val context = LocalContext.current
     val textColor = MaterialTheme.colorScheme.onSurface
-    val accent = MaterialTheme.colorScheme.primary
-
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxSize(),
@@ -899,7 +897,7 @@ private fun InAppTranslationPage(
                 }
                 Spacer(Modifier.height(8.dp))
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f),
                     factory = { viewContext ->
                         WebView(viewContext).apply {
                             settings.javaScriptEnabled = true
@@ -1006,7 +1004,7 @@ private fun GameDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
                 ) {
-                    Text("فتح صفحة اللعبة على الموقع")
+                    Text("عرض صفحة التعريب")
                 }
                 OutlinedButton(
                     onClick = onDismiss,
@@ -1088,7 +1086,7 @@ private fun GameCard(
                     }
                 )
             ) {
-                Text("عرض صفحة اللعبة", fontWeight = FontWeight.Bold)
+                Text("عرض صفحة التعريب", fontWeight = FontWeight.Bold)
             }
         }
     }
