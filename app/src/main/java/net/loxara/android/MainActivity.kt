@@ -29,6 +29,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -86,7 +88,9 @@ private data class LoxaraGame(
     val type: String,
     val url: String,
     val description: String = "",
-    val platform: String = "PC"
+    val platform: String = "PC",
+    val price: Double? = null,
+    val currency: String = "USD"
 )
 
 private data class SearchResponse(
@@ -272,7 +276,11 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                             type = item.optString("type", "مجاني").trim(),
                             url = pageUrl,
                             description = item.optString("description", "").trim(),
-                            platform = item.optString("platform", "PC").trim()
+                            platform = item.optString("platform", "PC").trim(),
+                            price = item.optDouble("price", Double.NaN)
+                                .takeIf { it.isFinite() && it >= 0.0 },
+                            currency = item.optString("currency", "USD").trim()
+                                .ifBlank { "USD" }
                         )
                     )
                 }
@@ -316,9 +324,25 @@ private fun LoxaraHome(
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf("الكل") }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
-
+    var menuExpanded by remember { mutableStateOf(false) }
+    var currentPage by remember { mutableStateOf("home") }
 
     val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("loxara_preferences", Context.MODE_PRIVATE)
+    }
+    var favoriteUrls by remember {
+        mutableStateOf(
+            preferences.getStringSet("favorite_game_urls", emptySet())?.toSet()
+                ?: emptySet()
+        )
+    }
+    val toggleFavorite: (LoxaraGame) -> Unit = { game ->
+        val updated = favoriteUrls.toMutableSet()
+        if (!updated.add(game.url)) updated.remove(game.url)
+        favoriteUrls = updated
+        preferences.edit().putStringSet("favorite_game_urls", updated).apply()
+    }
     val platforms = listOf(
         "الكل", "PC", "PS5", "PS4", "PS3", "PS2",
         "PS1", "PSP", "PS Vita", "Nintendo Switch"
@@ -364,6 +388,7 @@ private fun LoxaraHome(
         }
     }
 
+    if (currentPage == "home") {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -376,17 +401,24 @@ private fun LoxaraHome(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(
-                onClick = { onThemeToggle(!isDarkTheme) },
-                shape = CircleShape,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = accent
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = if (isDarkTheme) "☀" else "☾",
-                    fontSize = 23.sp
-                )
+                OutlinedButton(
+                    onClick = { onThemeToggle(!isDarkTheme) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                ) {
+                    Text(if (isDarkTheme) "☀" else "☾", fontSize = 21.sp)
+                }
+                OutlinedButton(
+                    onClick = { menuExpanded = !menuExpanded },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                ) {
+                    Text("☰ القائمة", fontWeight = FontWeight.Bold)
+                }
             }
 
             Column(horizontalAlignment = Alignment.End) {
@@ -404,6 +436,33 @@ private fun LoxaraHome(
                     color = mutedColor
                 )
             }
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("تسجيل الدخول عبر Google") },
+                onClick = {
+                    menuExpanded = false
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net/login"))
+                        )
+                    } catch (_: Exception) {
+                        errorMessage = "تعذّر فتح صفحة تسجيل الدخول."
+                    }
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("طريقة استخدام التطبيق") },
+                onClick = { menuExpanded = false; currentPage = "tutorial" }
+            )
+            DropdownMenuItem(
+                text = { Text("المفضلة ♥") },
+                onClick = { menuExpanded = false; currentPage = "favorites" }
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -624,6 +683,8 @@ private fun LoxaraHome(
                         textColor = textColor,
                         mutedColor = mutedColor,
                         accent = accent,
+                        isFavorite = game.url in favoriteUrls,
+                        onToggleFavorite = { toggleFavorite(game) },
                         onOpen = {
                             try {
                                 context.startActivity(
@@ -761,6 +822,8 @@ private fun LoxaraHome(
                             textColor = textColor,
                             mutedColor = mutedColor,
                             accent = accent,
+                            isFavorite = game.url in favoriteUrls,
+                            onToggleFavorite = { toggleFavorite(game) },
                             onOpen = { selectedGame = game }
                         )
                         Spacer(Modifier.height(12.dp))
@@ -815,6 +878,110 @@ private fun LoxaraHome(
             color = accent
         )
         Spacer(Modifier.height(12.dp))
+    }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            OutlinedButton(
+                onClick = { currentPage = "home" },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("→ العودة إلى المكتبة") }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                if (currentPage == "favorites") "ألعابي المفضلة ♥" else "طريقة استخدام LOXARA PRO",
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                textAlign = TextAlign.End
+            )
+            Spacer(Modifier.height(18.dp))
+            if (currentPage == "favorites") {
+                val favoriteGames = (libraryGames + games)
+                    .distinctBy { it.url }
+                    .filter { it.url in favoriteUrls }
+                if (favoriteGames.isEmpty()) {
+                    MessageCard(
+                        text = "لم تضف ألعابًا إلى المفضلة بعد. اضغط رمز القلب في بطاقة اللعبة لإضافتها.",
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        mutedColor = mutedColor
+                    )
+                } else {
+                    favoriteGames.forEach { game ->
+                        GameCard(
+                            game = game,
+                            cardColor = cardColor,
+                            textColor = textColor,
+                            mutedColor = mutedColor,
+                            accent = accent,
+                            isFavorite = true,
+                            onToggleFavorite = { toggleFavorite(game) },
+                            onOpen = {
+                                if (isSafeLoxaraPage(game.url)) {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(game.url)))
+                                    } catch (_: Exception) {
+                                        errorMessage = "تعذّر فتح صفحة اللعبة."
+                                    }
+                                } else {
+                                    errorMessage = "رابط صفحة اللعبة غير صالح."
+                                }
+                            }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardColor)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(210.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("▶", fontSize = 52.sp, color = accent)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "سيُضاف فيديو شرح التطبيق هنا عند توفير رابط الفيديو.",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = mutedColor,
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 24.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "يمكنك البحث عن الألعاب، وتصفح المكتبة، وفتح صفحات الألعاب من المتصفح، وحفظ الألعاب التي تفضلها باستخدام رمز القلب.",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = textColor,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.End,
+                            lineHeight = 24.sp
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            OutlinedButton(
+                onClick = { currentPage = "home" },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("العودة إلى المكتبة") }
+        }
     }
 }
 
@@ -905,6 +1072,19 @@ private fun GameDetailsDialog(
                     fontSize = 13.sp,
                     textAlign = TextAlign.End
                 )
+                if (game.type.contains("VVIP", ignoreCase = true) &&
+                    game.price != null
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "السعر: ${"%.2f".format(java.util.Locale.US, game.price)} ${game.currency}",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     game.description.ifBlank { "لا يتوفر وصف إضافي لهذه اللعبة." },
@@ -940,6 +1120,8 @@ private fun GameCard(
     textColor: Color,
     mutedColor: Color,
     accent: Color,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onOpen: () -> Unit
 ) {
     Card(
@@ -980,6 +1162,16 @@ private fun GameCard(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = onToggleFavorite,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isFavorite) Color(0xFFE34D72) else mutedColor
+                    )
+                ) {
+                    Text(if (isFavorite) "♥" else "♡", fontSize = 22.sp)
+                }
+
                 GameImage(
                     imageUrl = game.image,
                     modifier = Modifier
@@ -988,7 +1180,20 @@ private fun GameCard(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            if (game.type.contains("VVIP", ignoreCase = true) &&
+            game.price != null
+        ) {
+            Text(
+                "السعر: ${"%.2f".format(java.util.Locale.US, game.price)} ${game.currency}",
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                textAlign = TextAlign.End
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onOpen,
                 modifier = Modifier.fillMaxWidth(),
