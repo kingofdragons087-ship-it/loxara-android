@@ -2,14 +2,12 @@ package net.loxara.android
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +54,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -65,7 +62,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.util.concurrent.Executors
 
 private val Gold = Color(0xFFD6AE55)
 private val GoldLight = Color(0xFFF0D58A)
@@ -83,8 +79,6 @@ private val Purple = Color(0xFF8B6BD6)
 
 private const val SEARCH_ENDPOINT = "https://www.loxara.net/game-search?q="
 private const val LIBRARY_ENDPOINT = "https://www.loxara.net/game-library"
-private val mainHandler = Handler(Looper.getMainLooper())
-private val imageExecutor = Executors.newFixedThreadPool(3)
 
 private data class LoxaraGame(
     val title: String,
@@ -1020,51 +1014,38 @@ private fun GameImage(
     modifier: Modifier = Modifier
 ) {
     val placeholder = MaterialTheme.colorScheme.surfaceVariant
+    val context = LocalContext.current
 
-    AndroidView(
-        modifier = modifier.background(placeholder),
-        factory = { context ->
-            ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "صورة اللعبة"
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            }
-        },
-        update = { imageView ->
-            if (imageView.tag != imageUrl) {
-                imageView.tag = imageUrl
-                imageView.setImageDrawable(null)
+    val imageRequest = remember(imageUrl) {
+        val uri = Uri.parse(imageUrl)
+        val safeImage = uri.scheme == "https" &&
+            uri.host?.lowercase() in setOf(
+                "www.loxara.net",
+                "loxara.net",
+                "cdn.postfile.download"
+            )
 
-                val uri = Uri.parse(imageUrl)
-                val safeImage = uri.scheme == "https" &&
-                    uri.host?.lowercase() in setOf(
-                        "www.loxara.net",
-                        "loxara.net",
-                        "cdn.postfile.download"
-                    )
-
-                if (safeImage) {
-                    imageExecutor.execute {
-                        val bitmap = try {
-                            URL(imageUrl).openConnection().run {
-                                connectTimeout = 10000
-                                readTimeout = 10000
-                                getInputStream().use {
-                                    BitmapFactory.decodeStream(it)
-                                }
-                            }
-                        } catch (_: Exception) {
-                            null
-                        }
-
-                        mainHandler.post {
-                            if (imageView.tag == imageUrl && bitmap != null) {
-                                imageView.setImageBitmap(bitmap)
-                            }
-                        }
-                    }
-                }
-            }
+        if (safeImage) {
+            ImageRequest.Builder(context)
+                .data(imageUrl)
+                .crossfade(true)
+                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                .networkCachePolicy(coil.request.CachePolicy.ENABLED)
+                .build()
+        } else {
+            null
         }
+    }
+
+    AsyncImage(
+        model = imageRequest,
+        contentDescription = "صورة اللعبة",
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        placeholder = androidx.compose.ui.graphics.ColorPainter(placeholder),
+        error = androidx.compose.ui.graphics.ColorPainter(placeholder),
+        modifier = modifier
+            .background(placeholder)
+            .clip(RoundedCornerShape(12.dp))
     )
 }
