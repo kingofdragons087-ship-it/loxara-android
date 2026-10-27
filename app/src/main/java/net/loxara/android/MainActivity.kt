@@ -1,7 +1,13 @@
 package net.loxara.android
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -17,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +51,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Executors
 
 private val Gold = Color(0xFFD6AE55)
 private val GoldLight = Color(0xFFF0D58A)
@@ -56,13 +73,28 @@ private val NightCard = Color(0xFF1C2030)
 private val NightSecondary = Color(0xFF29243D)
 private val NightText = Color(0xFFF5F2FA)
 private val NightMuted = Color(0xFFB9B5C8)
-
 private val DayBackground = Color(0xFFF6F3EB)
 private val DayCard = Color(0xFFFFFFFF)
 private val DaySecondary = Color(0xFFEAE4F4)
 private val DayText = Color(0xFF242035)
 private val DayMuted = Color(0xFF706A7C)
 private val Purple = Color(0xFF8B6BD6)
+
+private const val SEARCH_ENDPOINT = "https://www.loxara.net/game-search?q="
+private val mainHandler = Handler(Looper.getMainLooper())
+private val imageExecutor = Executors.newFixedThreadPool(3)
+
+private data class LoxaraGame(
+    val title: String,
+    val image: String,
+    val type: String,
+    val url: String
+)
+
+private data class SearchResponse(
+    val games: List<LoxaraGame>,
+    val error: String? = null
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,6 +162,82 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private suspend fun searchLoxaraGames(query: String): SearchResponse =
+    withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+
+        try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            connection = (URL(SEARCH_ENDPOINT + encoded).openConnection()
+                as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/0.1.0")
+            }
+
+            if (connection.responseCode !in 200..299) {
+                return@withContext SearchResponse(
+                    emptyList(),
+                    "تعذّر الاتصال بالموقع. حاول مرة أخرى."
+                )
+            }
+
+            val body = connection.inputStream.bufferedReader().use {
+                it.readText()
+            }
+            val json = JSONObject(body)
+            val array = json.optJSONArray("results")
+                ?: return@withContext SearchResponse(
+                    emptyList(),
+                    "استجابة الموقع غير متوقعة."
+                )
+
+            val games = buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val title = item.optString("title").trim()
+                    val image = item.optString("image").trim()
+                    val type = item.optString("type", "تعريب").trim()
+                    val pageUrl = item.optString("url").trim()
+
+                    if (title.isBlank() || !isSafeLoxaraPage(pageUrl)) {
+                        continue
+                    }
+
+                    add(
+                        LoxaraGame(
+                            title = title,
+                            image = image,
+                            type = type.ifBlank { "تعريب" },
+                            url = pageUrl
+                        )
+                    )
+                }
+            }
+
+            SearchResponse(games)
+        } catch (_: Exception) {
+            SearchResponse(
+                emptyList(),
+                "تعذّر تحميل النتائج. تحقق من اتصال الإنترنت وحاول مجددًا."
+            )
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+private fun isSafeLoxaraPage(value: String): Boolean {
+    return try {
+        val uri = Uri.parse(value)
+        uri.scheme == "https" &&
+            uri.host?.lowercase() in setOf("www.loxara.net", "loxara.net")
+    } catch (_: Exception) {
+        false
+    }
+}
+
 @Composable
 private fun LoxaraHome(
     isDarkTheme: Boolean,
@@ -137,24 +245,43 @@ private fun LoxaraHome(
 ) {
     var search by remember { mutableStateOf("") }
     var selectedPlatform by remember { mutableStateOf("الكل") }
+    var games by remember { mutableStateOf<List<LoxaraGame>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var hasSearched by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
     val platforms = listOf(
-        "الكل",
-        "PC",
-        "PS5",
-        "PS4",
-        "PS3",
-        "PS2",
-        "PS1",
-        "PSP",
-        "PS Vita",
-        "Nintendo Switch"
+        "الكل", "PC", "PS5", "PS4", "PS3", "PS2",
+        "PS1", "PSP", "PS Vita", "Nintendo Switch"
     )
 
     val textColor = MaterialTheme.colorScheme.onBackground
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val cardColor = MaterialTheme.colorScheme.surface
     val accent = if (isDarkTheme) Gold else Purple
+
+    LaunchedEffect(search) {
+        val query = search.trim()
+        games = emptyList()
+        errorMessage = null
+        hasSearched = false
+
+        if (query.length < 2) {
+            loading = false
+            return@LaunchedEffect
+        }
+
+        delay(450)
+        loading = true
+
+        val result = searchLoxaraGames(query)
+
+        games = result.games
+        errorMessage = result.error
+        hasSearched = true
+        loading = false
+    }
 
     Column(
         modifier = Modifier
@@ -172,7 +299,7 @@ private fun LoxaraHome(
                 onClick = { onThemeToggle(!isDarkTheme) },
                 shape = CircleShape,
                 colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = Gold
+                    contentColor = accent
                 )
             ) {
                 Text(
@@ -198,21 +325,19 @@ private fun LoxaraHome(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.height(24.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = cardColor
-            )
+            colors = CardDefaults.cardColors(containerColor = cardColor)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            colors = if (isDarkTheme) {
+                            if (isDarkTheme) {
                                 listOf(
                                     Color(0xFF29213E),
                                     Color(0xFF171925),
@@ -234,40 +359,35 @@ private fun LoxaraHome(
                     horizontalAlignment = Alignment.End
                 ) {
                     Text(
-                        text = "عالمك. اختيارك. تجربتك.",
+                        "عالمك. اختيارك. تجربتك.",
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
                         color = textColor,
                         textAlign = TextAlign.End
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "اكتشف الألعاب والتعريبات واجعل كل منصة أقرب إليك.",
+                        "اكتشف الألعاب والتعريبات واجعل كل منصة أقرب إليك.",
                         fontSize = 14.sp,
-                        color = if (isDarkTheme) NightMuted else DayMuted,
+                        color = mutedColor,
                         textAlign = TextAlign.End,
                         lineHeight = 23.sp
                     )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
+                    Spacer(Modifier.height(18.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier
+                            Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .background(Gold)
                         )
                         Text(
-                            text = "LOXARA PRO",
+                            "متصل بمكتبة LOXARA",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
                             color = Gold
                         )
                     }
@@ -275,44 +395,47 @@ private fun LoxaraHome(
             }
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(Modifier.height(26.dp))
 
         Text(
-            text = "ابحث في مكتبتك",
+            "ابحث في مكتبة LOXARA",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = textColor
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(Modifier.height(10.dp))
 
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text("اسم اللعبة أو التعريب")
-            },
+            placeholder = { Text("اكتب اسم اللعبة بالإنجليزية أو العربية") },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = accent,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                focusedLabelColor = accent,
                 cursorColor = accent
             )
         )
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "اكتب حرفين على الأقل لبدء البحث في الموقع.",
+            fontSize = 12.sp,
+            color = mutedColor
+        )
+
+        Spacer(Modifier.height(24.dp))
 
         Text(
-            text = "تصفّح حسب المنصة",
+            "تصفّح حسب المنصة",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = textColor
         )
-
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
 
         Row(
             modifier = Modifier
@@ -334,10 +457,7 @@ private fun LoxaraHome(
                             }
                         )
                     ) {
-                        Text(
-                            text = platform,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text(platform, fontWeight = FontWeight.Bold)
                     }
                 } else {
                     OutlinedButton(
@@ -353,7 +473,17 @@ private fun LoxaraHome(
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        if (selectedPlatform != "الكل") {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "تصفية المنصات غير متاحة بعد؛ مصدر البحث الحالي لا يرسل بيانات المنصة.",
+                fontSize = 12.sp,
+                color = mutedColor,
+                textAlign = TextAlign.End
+            )
+        }
+
+        Spacer(Modifier.height(26.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -361,74 +491,104 @@ private fun LoxaraHome(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "قريبًا",
+                if (hasSearched) "${games.size} نتيجة" else "بحث مباشر",
                 fontSize = 12.sp,
-                color = Gold,
+                color = accent,
                 fontWeight = FontWeight.Bold
             )
-
             Text(
-                text = "مكتبة الألعاب",
+                "مكتبة الألعاب",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = cardColor
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(62.dp)
-                        .clip(RoundedCornerShape(19.dp))
-                        .background(
-                            if (isDarkTheme) NightSecondary else DaySecondary
-                        ),
-                    contentAlignment = Alignment.Center
+        when {
+            loading -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardColor)
                 ) {
-                    Text(
-                        text = "✦",
-                        fontSize = 34.sp,
-                        color = Gold
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(color = accent)
+                        Spacer(Modifier.height(12.dp))
+                        Text("جارٍ البحث في موقع LOXARA...", color = mutedColor)
+                    }
+                }
+            }
+
+            errorMessage != null -> {
+                MessageCard(
+                    text = errorMessage!!,
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    mutedColor = mutedColor
+                )
+            }
+
+            games.isNotEmpty() -> {
+                games.forEach { game ->
+                    GameCard(
+                        game = game,
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        mutedColor = mutedColor,
+                        accent = accent,
+                        onOpen = {
+                            try {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(game.url)
+                                    )
+                                )
+                            } catch (_: Exception) {
+                                errorMessage = "تعذّر فتح صفحة اللعبة."
+                            }
+                        }
                     )
+                    Spacer(Modifier.height(12.dp))
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
                 Text(
-                    text = "مكتبتك تبدأ هنا",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor
-                )
-
-                Spacer(modifier = Modifier.height(9.dp))
-
-                Text(
-                    text = "نعمل على تجهيز مكتبة LOXARA لعرض الألعاب " +
-                        "والتعريبات المتاحة لكل منصة.",
-                    fontSize = 14.sp,
-                    lineHeight = 23.sp,
+                    "يعرض الموقع نتائج البحث المتاحة فقط، وقد تحتاج إلى كتابة جزء مختلف من اسم اللعبة للعثور عليها.",
+                    modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
-                    color = mutedColor
+                    fontSize = 12.sp,
+                    color = mutedColor,
+                    lineHeight = 20.sp
+                )
+            }
+
+            hasSearched -> {
+                MessageCard(
+                    text = "لم نجد نتائج لهذا البحث. جرّب اسمًا آخر.",
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    mutedColor = mutedColor
+                )
+            }
+
+            else -> {
+                MessageCard(
+                    text = "اكتب اسم لعبة للبحث في التعريبات المنشورة على موقع LOXARA. ستظهر النتائج هنا مع صورها وروابط صفحاتها.",
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    mutedColor = mutedColor
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(Modifier.height(28.dp))
 
         Box(
             modifier = Modifier
@@ -436,27 +596,192 @@ private fun LoxaraHome(
                 .height(1.dp)
                 .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         )
-
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(Modifier.height(16.dp))
 
         Text(
-            text = "الإصدار 0.1.0",
+            "الإصدار 0.1.0",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
             color = mutedColor
         )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+        Spacer(Modifier.height(8.dp))
         Text(
-            text = "LOXARA  •  ألعابك وتعريباتك في مكان واحد",
+            "LOXARA  •  ألعابك وتعريباتك في مكان واحد",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
             color = accent
         )
-
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun MessageCard(
+    text: String,
+    cardColor: Color,
+    textColor: Color,
+    mutedColor: Color
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(62.dp)
+                    .clip(RoundedCornerShape(19.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✦", fontSize = 34.sp, color = Gold)
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text,
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
+                textAlign = TextAlign.Center,
+                color = if (text.startsWith("تعذّر")) textColor else mutedColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun GameCard(
+    game: LoxaraGame,
+    cardColor: Color,
+    textColor: Color,
+    mutedColor: Color,
+    accent: Color,
+    onOpen: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(
+                        game.title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            game.type,
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                GameImage(
+                    imageUrl = game.image,
+                    modifier = Modifier
+                        .size(width = 104.dp, height = 86.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onOpen,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = if (accent == Gold) {
+                        Color(0xFF211A0B)
+                    } else {
+                        Color.White
+                    }
+                )
+            ) {
+                Text("عرض صفحة اللعبة", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameImage(
+    imageUrl: String,
+    modifier: Modifier = Modifier
+) {
+    val placeholder = MaterialTheme.colorScheme.surfaceVariant
+
+    AndroidView(
+        modifier = modifier.background(placeholder),
+        factory = { context ->
+            ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = "صورة اللعبة"
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { imageView ->
+            if (imageView.tag != imageUrl) {
+                imageView.tag = imageUrl
+                imageView.setImageDrawable(null)
+
+                val uri = Uri.parse(imageUrl)
+                val safeImage = uri.scheme == "https" &&
+                    uri.host?.lowercase() in setOf(
+                        "www.loxara.net",
+                        "loxara.net",
+                        "cdn.postfile.download"
+                    )
+
+                if (safeImage) {
+                    imageExecutor.execute {
+                        val bitmap = try {
+                            URL(imageUrl).openConnection().run {
+                                connectTimeout = 10000
+                                readTimeout = 10000
+                                getInputStream().use {
+                                    BitmapFactory.decodeStream(it)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+
+                        mainHandler.post {
+                            if (imageView.tag == imageUrl && bitmap != null) {
+                                imageView.setImageBitmap(bitmap)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
 }
