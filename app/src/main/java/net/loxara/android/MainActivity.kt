@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1042,8 +1043,8 @@ private fun GameImage(
         model = imageRequest,
         contentDescription = "صورة اللعبة",
         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-        placeholder = androidx.compose.ui.graphics.ColorPainter(placeholder),
-        error = androidx.compose.ui.graphics.ColorPainter(placeholder),
+        placeholder = ColorPainter(placeholder),
+        error = ColorPainter(placeholder),
         modifier = modifier
             .background(placeholder)
             .clip(RoundedCornerShape(12.dp))
