@@ -83,6 +83,7 @@ private val Purple = Color(0xFF8B6BD6)
 
 private const val SEARCH_ENDPOINT = "https://www.loxara.net/game-search?q="
 private const val LIBRARY_ENDPOINT = "https://www.loxara.net/game-library"
+private const val VVIP_PRICING_ENDPOINT = "https://www.loxara.net/private-translation-requests/pricing"
 
 private data class LoxaraGame(
     val title: String,
@@ -293,6 +294,10 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
         }
     }
 
+private fun isVvipGame(type: String): Boolean {
+    return type.trim().contains("vvip", ignoreCase = true)
+}
+
 private fun isFreeGame(type: String): Boolean {
     val normalized = type.trim().lowercase()
     return normalized.contains("مجاني") || normalized.contains("free")
@@ -333,7 +338,16 @@ private fun LoxaraHome(
             errorMessage = "رابط صفحة التعريب غير صالح."
             return
         }
-        if (isFreeGame(game.type)) {
+        if (isVvipGame(game.type)) {
+            try {
+                selectedGame = null
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(VVIP_PRICING_ENDPOINT))
+                )
+            } catch (_: Exception) {
+                errorMessage = "تعذّر فتح صفحة أسعار التعريب الخاص."
+            }
+        } else if (isFreeGame(game.type)) {
             selectedGame = null
             selectedInAppGame = game
         } else {
