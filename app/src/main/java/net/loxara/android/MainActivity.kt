@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import coil.compose.AsyncImage
@@ -290,6 +293,11 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
         }
     }
 
+private fun isFreeGame(type: String): Boolean {
+    val normalized = type.trim().lowercase()
+    return normalized.contains("مجاني") || normalized.contains("free")
+}
+
 private fun isSafeLoxaraPage(value: String): Boolean {
     return try {
         val uri = Uri.parse(value)
@@ -317,9 +325,26 @@ private fun LoxaraHome(
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf("الكل") }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
-
+    var selectedInAppGame by remember { mutableStateOf<LoxaraGame?>(null) }
 
     val context = LocalContext.current
+    fun openGamePage(game: LoxaraGame) {
+        if (!isSafeLoxaraPage(game.url)) {
+            errorMessage = "رابط صفحة التعريب غير صالح."
+            return
+        }
+        if (isFreeGame(game.type)) {
+            selectedGame = null
+            selectedInAppGame = game
+        } else {
+            try {
+                selectedGame = null
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(game.url)))
+            } catch (_: Exception) {
+                errorMessage = "تعذّر فتح صفحة التعريب على الموقع."
+            }
+        }
+    }
     val platforms = listOf(
         "الكل", "PC", "PS5", "PS4", "PS3", "PS2",
         "PS1", "PSP", "PS Vita", "Nintendo Switch"
@@ -625,18 +650,7 @@ private fun LoxaraHome(
                         textColor = textColor,
                         mutedColor = mutedColor,
                         accent = accent,
-                        onOpen = {
-                            try {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(game.url)
-                                    )
-                                )
-                            } catch (_: Exception) {
-                                errorMessage = "تعذّر فتح صفحة اللعبة."
-                            }
-                        }
+                        onOpen = { openGamePage(game) }
                     )
                     Spacer(Modifier.height(12.dp))
                 }
@@ -774,19 +788,14 @@ private fun LoxaraHome(
             GameDetailsDialog(
                 game = game,
                 onDismiss = { selectedGame = null },
-                onOpenWebsite = {
-                    if (isSafeLoxaraPage(game.url)) {
-                        try {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(game.url))
-                            )
-                        } catch (_: Exception) {
-                            errorMessage = "تعذّر فتح صفحة اللعبة."
-                        }
-                    } else {
-                        errorMessage = "رابط صفحة اللعبة غير صالح."
-                    }
-                }
+                onOpenWebsite = { openGamePage(game) }
+            )
+        }
+
+        selectedInAppGame?.let { game ->
+            InAppTranslationPage(
+                game = game,
+                onDismiss = { selectedInAppGame = null }
             )
         }
 
@@ -854,6 +863,82 @@ private fun MessageCard(
                 textAlign = TextAlign.Center,
                 color = if (text.startsWith("تعذّر")) textColor else mutedColor
             )
+        }
+    }
+}
+
+@Composable
+private fun InAppTranslationPage(
+    game: LoxaraGame,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = onDismiss) { Text("رجوع") }
+                    Text(
+                        game.title,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        color = textColor,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        WebView(viewContext).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.loadsImagesAutomatically = true
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    val uri = request.url
+                                    val host = uri.host?.lowercase().orEmpty()
+                                    val isLoxara = uri.scheme == "https" &&
+                                        (host == "loxara.net" || host.endsWith(".loxara.net"))
+                                    if (isLoxara) return false
+                                    if (uri.scheme == "https") {
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                        } catch (_: Exception) { }
+                                    }
+                                    return true
+                                }
+                            }
+                            setDownloadListener { url, _, _, _, _ ->
+                                val uri = Uri.parse(url)
+                                if (uri.scheme == "https") {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                    } catch (_: Exception) { }
+                                }
+                            }
+                            loadUrl(game.url)
+                        }
+                    },
+                    update = { view ->
+                        if (view.url != game.url) view.loadUrl(game.url)
+                    }
+                )
+            }
         }
     }
 }
