@@ -451,7 +451,15 @@ private fun LoxaraHome(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode != Activity.RESULT_OK) {
-            authMessage = "أُلغيت عملية تسجيل الدخول."
+            val statusCode = runCatching {
+                GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                    .getResult(ApiException::class.java)
+            }.exceptionOrNull()
+
+            authMessage = when (statusCode) {
+                is ApiException -> "فشل تسجيل Google: ${statusCode.statusCode} — ${statusCode.status.message}"
+                else -> "أُلغيت عملية تسجيل الدخول (resultCode=${result.resultCode})."
+            }
         } else {
             try {
                 val googleAccount = GoogleSignIn
