@@ -481,7 +481,7 @@ private fun LoxaraHome(
             }.exceptionOrNull()
 
             authMessage = when (statusCode) {
-                is ApiException -> "فشل تسجيل Google: ${statusCode.statusCode} — ${statusCode.status.message}"
+                is ApiException -> "فشل تسجيل Google: ${statusCode.statusCode} — ${statusCode.localizedMessage}"
                 else -> "أُلغيت عملية تسجيل الدخول (resultCode=${result.resultCode})."
             }
         } else {
