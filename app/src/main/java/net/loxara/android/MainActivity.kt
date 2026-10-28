@@ -1,5 +1,6 @@
 package net.loxara.android
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,9 +10,12 @@ import android.webkit.WebViewClient
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,8 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,10 +64,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -321,6 +330,82 @@ private fun isSafeLoxaraPage(value: String): Boolean {
     }
 }
 
+
+private data class MobileAccount(
+    val name: String,
+    val email: String,
+    val avatar: String,
+    val type: String,
+    val label: String
+)
+
+private fun parseMobileAccount(json: JSONObject): MobileAccount {
+    return MobileAccount(
+        name = json.optString("name", "مستخدم LOXARA"),
+        email = json.optString("email", ""),
+        avatar = json.optString("avatar", ""),
+        type = json.optString("account_type", "free").lowercase(),
+        label = json.optString("account_label", "حساب مجاني")
+    )
+}
+
+private suspend fun mobileApiRequest(
+    path: String,
+    method: String,
+    payload: JSONObject? = null,
+    token: String? = null
+): JSONObject = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+    try {
+        connection = (URL("https://www.loxara.net$path").openConnection()
+            as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "LOXARA-PRO-Android/0.2.0")
+            if (payload != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            if (!token.isNullOrBlank()) {
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+        }
+
+        if (payload != null) {
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use {
+                it.write(payload.toString())
+            }
+        }
+
+        val status = connection.responseCode
+        val stream = if (status in 200..299) {
+            connection.inputStream
+        } else {
+            connection.errorStream
+        }
+        val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            .orEmpty()
+        val json = try {
+            if (body.isBlank()) JSONObject() else JSONObject(body)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+
+        if (status !in 200..299) {
+            val message = json.optString(
+                "message",
+                "تعذّر إكمال الطلب. رمز الاستجابة: $status"
+            )
+            throw IOException(message)
+        }
+        json
+    } finally {
+        connection?.disconnect()
+    }
+}
+
 @Composable
 private fun LoxaraHome(
     isDarkTheme: Boolean,
@@ -344,6 +429,140 @@ private fun LoxaraHome(
     val context = LocalContext.current
     val preferences = remember(context) {
         context.getSharedPreferences("loxara_preferences", Context.MODE_PRIVATE)
+    }
+
+
+    val coroutineScope = rememberCoroutineScope()
+    var mobileToken by remember {
+        mutableStateOf(preferences.getString("mobile_api_token", null))
+    }
+    var mobileAccount by remember {
+        mutableStateOf(
+            preferences.getString("mobile_account_json", null)?.let { saved ->
+                runCatching { parseMobileAccount(JSONObject(saved)) }.getOrNull()
+            }
+        )
+    }
+    var authLoading by remember { mutableStateOf(false) }
+    var authMessage by remember { mutableStateOf<String?>(null) }
+
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            authMessage = "أُلغيت عملية تسجيل الدخول."
+        } else {
+            try {
+                val googleAccount = GoogleSignIn
+                    .getSignedInAccountFromIntent(result.data)
+                    .getResult(ApiException::class.java)
+                val idToken = googleAccount.idToken
+
+                if (idToken.isNullOrBlank()) {
+                    authMessage = "لم نحصل على رمز Google. تحقق من إعدادات OAuth."
+                } else {
+                    coroutineScope.launch {
+                        authLoading = true
+                        authMessage = null
+                        try {
+                            val response = mobileApiRequest(
+                                path = "/api/mobile/auth/google",
+                                method = "POST",
+                                payload = JSONObject().put("id_token", idToken)
+                            )
+                            val token = response.optString("token")
+                            val accountJson = response.optJSONObject("account")
+
+                            if (token.isBlank() || accountJson == null) {
+                                throw IOException("استجابة تسجيل الدخول غير مكتملة.")
+                            }
+
+                            val account = parseMobileAccount(accountJson)
+                            preferences.edit()
+                                .putString("mobile_api_token", token)
+                                .putString("mobile_account_json", accountJson.toString())
+                                .apply()
+
+                            mobileToken = token
+                            mobileAccount = account
+                            authMessage = "تم تسجيل الدخول بنجاح."
+                        } catch (e: Exception) {
+                            authMessage = e.message?.take(180)
+                                ?: "تعذّر تسجيل الدخول. حاول مرة أخرى."
+                        } finally {
+                            authLoading = false
+                        }
+                    }
+                }
+            } catch (_: ApiException) {
+                authMessage = "تعذّر إكمال تسجيل الدخول عبر Google."
+            } catch (_: Exception) {
+                authMessage = "تعذّر قراءة بيانات حساب Google."
+            }
+        }
+    }
+
+    fun startGoogleSignIn() {
+        try {
+            val options = GoogleSignInOptions.Builder(
+                GoogleSignInOptions.DEFAULT_SIGN_IN
+            )
+                .requestEmail()
+                .requestIdToken(context.getString(R.string.google_web_client_id))
+                .build()
+            val client = GoogleSignIn.getClient(context, options)
+            googleSignInLauncher.launch(client.signInIntent)
+        } catch (_: Exception) {
+            authMessage = "تعذّر بدء Google Sign-In. تحقق من إعدادات التطبيق."
+        }
+    }
+
+    fun signOutMobileAccount() {
+        val token = mobileToken
+        coroutineScope.launch {
+            try {
+                if (!token.isNullOrBlank()) {
+                    mobileApiRequest(
+                        path = "/api/mobile/logout",
+                        method = "POST",
+                        token = token
+                    )
+                }
+            } catch (_: Exception) {
+                // نمسح الجلسة المحلية حتى لو تعذّر الاتصال بالخادم.
+            } finally {
+                preferences.edit()
+                    .remove("mobile_api_token")
+                    .remove("mobile_account_json")
+                    .apply()
+                mobileToken = null
+                mobileAccount = null
+                authMessage = "تم تسجيل الخروج من التطبيق."
+                menuExpanded = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val savedToken = mobileToken
+        if (!savedToken.isNullOrBlank()) {
+            try {
+                val response = mobileApiRequest(
+                    path = "/api/mobile/me",
+                    method = "GET",
+                    token = savedToken
+                )
+                val accountJson = response.optJSONObject("account") ?: response
+                val account = parseMobileAccount(accountJson)
+
+                preferences.edit()
+                    .putString("mobile_account_json", accountJson.toString())
+                    .apply()
+                mobileAccount = account
+            } catch (_: Exception) {
+                // نبقي بيانات الحساب المحفوظة عند انقطاع الإنترنت.
+            }
+        }
     }
 
     var favoriteUrls by remember {
@@ -487,31 +706,109 @@ private fun LoxaraHome(
             }
         }
 
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false }
+        Spacer(Modifier.height(16.dp))
+
+        val accountType = mobileAccount?.type
+        val welcomeTitle = when (accountType) {
+            "owner" -> "أهلًا بك يا سيدي!"
+            "vip", "exclusive" -> "مبروك يا معلم!"
+            else -> if (mobileAccount != null) {
+                "أهلًا بك في LOXARA PRO"
+            } else {
+                "مرحبًا بك في LOXARA PRO"
+            }
+        }
+        val welcomeBody = when (accountType) {
+            "owner" ->
+                "تطبيق LOXARA PRO تحت أمرك، وأنا معك دائمًا في مساعدتك. مع خالص تحياتي، مساعدك البصري."
+            "vip", "exclusive" ->
+                "أنت مصرح لك بالوصول إلى VIP. استمتع بمزايا اشتراكك."
+            else -> if (mobileAccount != null) {
+                "حسابك مجاني. استمتع بمكتبة الألعاب والتعريبات المتاحة لك."
+            } else {
+                "سجّل الدخول لحفظ جلستك والوصول إلى حالة حسابك واشتراكك."
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor)
         ) {
-            DropdownMenuItem(
-                text = { Text("تسجيل الدخول عبر Google") },
-                onClick = {
-                    menuExpanded = false
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net/login"))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    welcomeTitle,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    welcomeBody,
+                    fontSize = 13.sp,
+                    color = textColor,
+                    textAlign = TextAlign.End,
+                    lineHeight = 21.sp
+                )
+
+                if (mobileAccount != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        mobileAccount!!.label,
+                        fontSize = 12.sp,
+                        color = mutedColor,
+                        textAlign = TextAlign.End
+                    )
+                    if (mobileAccount!!.email.isNotBlank()) {
+                        Text(
+                            mobileAccount!!.email,
+                            fontSize = 12.sp,
+                            color = mutedColor,
+                            textAlign = TextAlign.End
                         )
-                    } catch (_: Exception) {
-                        errorMessage = "تعذّر فتح صفحة تسجيل الدخول."
                     }
                 }
-            )
-            DropdownMenuItem(
-                text = { Text("طريقة استخدام التطبيق") },
-                onClick = { menuExpanded = false; currentPage = "tutorial" }
-            )
-            DropdownMenuItem(
-                text = { Text("المفضلة ♥") },
-                onClick = { menuExpanded = false; currentPage = "favorites" }
-            )
+
+                if (mobileAccount == null) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { startGoogleSignIn() },
+                        enabled = !authLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        if (authLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (authLoading) "جارٍ تسجيل الدخول..." else "تسجيل الدخول عبر Google",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                authMessage?.let { message ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        message,
+                        fontSize = 12.sp,
+                        color = mutedColor,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(24.dp))
@@ -1006,6 +1303,175 @@ private fun LoxaraHome(
             ) { Text("العودة إلى المكتبة") }
         }
     }
+
+    if (menuExpanded) {
+        Dialog(
+            onDismissRequest = { menuExpanded = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .clickable { menuExpanded = false }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(310.dp)
+                        .background(
+                            NightBackground,
+                            RoundedCornerShape(
+                                topStart = 26.dp,
+                                bottomStart = 26.dp
+                            )
+                        )
+                        .clickable { }
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { menuExpanded = false },
+                            shape = CircleShape
+                        ) {
+                            Text("✕")
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "LOXARA PRO",
+                                color = Gold,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                "مكتبة الألعاب والتعريبات",
+                                color = NightMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = NightCard
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                mobileAccount?.name ?: "مرحبًا بك",
+                                color = NightText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                mobileAccount?.label ?: "زائر — سجّل الدخول لمزامنة حالة حسابك",
+                                color = GoldLight,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.End
+                            )
+                            if (mobileAccount == null) {
+                                Spacer(Modifier.height(12.dp))
+                                Button(
+                                    onClick = {
+                                        menuExpanded = false
+                                        startGoogleSignIn()
+                                    },
+                                    enabled = !authLoading,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Gold,
+                                        contentColor = Color(0xFF211A0B)
+                                    )
+                                ) {
+                                    Text(
+                                        "تسجيل الدخول عبر Google",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
+                    @Composable
+                    fun drawerItem(icon: String, title: String, action: () -> Unit) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = action)
+                                .padding(horizontal = 14.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(icon, color = Gold, fontSize = 19.sp)
+                            Text(
+                                title,
+                                color = NightText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    drawerItem("⌂", "الرئيسية") {
+                        currentPage = "home"
+                        menuExpanded = false
+                    }
+                    drawerItem("♥", "ألعابي المفضلة") {
+                        currentPage = "favorites"
+                        menuExpanded = false
+                    }
+                    drawerItem("ⓘ", "طريقة استخدام التطبيق") {
+                        currentPage = "tutorial"
+                        menuExpanded = false
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFF514A63))
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    if (mobileAccount != null) {
+                        drawerItem("⇥", "تسجيل الخروج") {
+                            signOutMobileAccount()
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "LOXARA • تجربة ألعابك بطريقتك",
+                        color = NightMuted,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+        }
+    }
+
 }
 
 @Composable
