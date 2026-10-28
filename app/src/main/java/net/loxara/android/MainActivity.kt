@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,6 +105,8 @@ private data class LoxaraGame(
     val url: String,
     val description: String = "",
     val platform: String = "PC",
+    val gameStore: String = "",
+    val gameStore2: String = "",
     val price: Double? = null,
     val currency: String = "USD"
 )
@@ -292,6 +295,8 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                             url = pageUrl,
                             description = item.optString("description", "").trim(),
                             platform = item.optString("platform", "PC").trim(),
+                            gameStore = item.optString("game_store", "").trim().takeUnless { it.equals("null", true) }.orEmpty(),
+                            gameStore2 = item.optString("game_store_2", "").trim().takeUnless { it.equals("null", true) }.orEmpty(),
                             price = item.optDouble("price", Double.NaN)
                                 .takeIf { it.isFinite() && it >= 0.0 },
                             currency = item.optString("currency", "USD").trim()
@@ -311,6 +316,24 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
             connection?.disconnect()
         }
     }
+
+private fun normalizedStore(value: String): String {
+    val store = value.trim()
+    if (store.isBlank() || store.equals("null", ignoreCase = true)) return ""
+    return when {
+        store.equals("steam", ignoreCase = true) -> "Steam"
+        store.equals("epic", ignoreCase = true) ||
+            store.equals("epic games", ignoreCase = true) ||
+            store.equals("epic games store", ignoreCase = true) -> "Epic Games Store"
+        store.contains("playstation", ignoreCase = true) ||
+            store.matches(Regex("(?i)^PS[1-5]$")) -> "PlayStation"
+        store.equals("gog", ignoreCase = true) ||
+            store.equals("gog.com", ignoreCase = true) -> "GOG"
+        store.equals("أخرى", ignoreCase = false) ||
+            store.equals("other", ignoreCase = true) -> "أخرى"
+        else -> store
+    }
+}
 
 private fun isVvipGame(type: String): Boolean {
     return type.trim().contains("vvip", ignoreCase = true)
@@ -423,6 +446,7 @@ private fun LoxaraHome(
     var libraryLoading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf("الكل") }
+    var selectedStore by remember { mutableStateOf("الكل") }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("home") }
@@ -612,10 +636,6 @@ private fun LoxaraHome(
         }
     }
 
-    val platforms = listOf(
-        "الكل", "PC", "PS5", "PS4", "PS3", "PS2",
-        "PS1", "PSP", "PS Vita", "Nintendo Switch"
-    )
 
     val textColor = MaterialTheme.colorScheme.onBackground
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -916,60 +936,6 @@ private fun LoxaraHome(
 
         Spacer(Modifier.height(24.dp))
 
-        Text(
-            "تصفّح حسب المنصة",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = textColor
-        )
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            platforms.forEach { platform ->
-                if (platform == selectedPlatform) {
-                    Button(
-                        onClick = { selectedPlatform = platform },
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = if (isDarkTheme) {
-                                Color(0xFF211A0B)
-                            } else {
-                                Color.White
-                            }
-                        )
-                    ) {
-                        Text(platform, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { selectedPlatform = platform },
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = textColor
-                        )
-                    ) {
-                        Text(platform)
-                    }
-                }
-            }
-        }
-
-        if (selectedPlatform != "الكل") {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "تصفية المنصات غير متاحة بعد؛ مصدر البحث الحالي لا يرسل بيانات المنصة.",
-                fontSize = 12.sp,
-                color = mutedColor,
-                textAlign = TextAlign.End
-            )
-        }
-
         Spacer(Modifier.height(26.dp))
 
         Row(
@@ -1116,6 +1082,37 @@ private fun LoxaraHome(
 
         Spacer(Modifier.height(12.dp))
 
+        Text(
+            "تصفية حسب المتجر",
+            modifier = Modifier.fillMaxWidth(),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = textColor,
+            textAlign = TextAlign.End
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("الكل", "Steam", "Epic Games Store", "PlayStation", "GOG", "أخرى", "غير محدد").forEach { store ->
+                if (selectedStore == store) {
+                    Button(
+                        onClick = { selectedStore = store },
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) { Text(store, fontWeight = FontWeight.Bold) }
+                } else {
+                    OutlinedButton(
+                        onClick = { selectedStore = store },
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = textColor)
+                    ) { Text(store) }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
         when {
             libraryLoading && libraryGames.isEmpty() -> {
                 CircularProgressIndicator(color = accent)
@@ -1130,8 +1127,19 @@ private fun LoxaraHome(
             }
             else -> {
                 val filteredLibrary = libraryGames.filter { game ->
-                    selectedCategory == "الكل" ||
+                    val categoryMatches = selectedCategory == "الكل" ||
                         game.type.contains(selectedCategory, ignoreCase = true)
+                    val primaryStore = normalizedStore(game.gameStore)
+                    val secondaryStore = normalizedStore(game.gameStore2)
+                    val platformStore = if (game.platform.contains("playstation", true) || game.platform.startsWith("PS", true)) "PlayStation" else ""
+                    val storeValues = listOf(primaryStore, secondaryStore, platformStore).filter { it.isNotBlank() }
+                    val storeMatches = when (selectedStore) {
+                        "الكل" -> true
+                        "غير محدد" -> storeValues.isEmpty()
+                        "أخرى" -> storeValues.any { it == "أخرى" }
+                        else -> storeValues.any { it.equals(selectedStore, ignoreCase = true) }
+                    }
+                    categoryMatches && storeMatches
                 }
 
                 Text(
@@ -1151,17 +1159,26 @@ private fun LoxaraHome(
                         mutedColor = mutedColor
                     )
                 } else {
-                    filteredLibrary.forEach { game ->
-                        GameCard(
-                            game = game,
-                            cardColor = cardColor,
-                            textColor = textColor,
-                            mutedColor = mutedColor,
-                            accent = accent,
-                            isFavorite = game.url in favoriteUrls,
-                            onToggleFavorite = { toggleFavorite(game) },
-                            onOpen = { selectedGame = game }
-                        )
+                    filteredLibrary.chunked(2).forEach { rowGames ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            rowGames.forEach { game ->
+                                LibrarySquareCard(
+                                    game = game,
+                                    cardColor = cardColor,
+                                    textColor = textColor,
+                                    mutedColor = mutedColor,
+                                    accent = accent,
+                                    isFavorite = game.url in favoriteUrls,
+                                    onToggleFavorite = { toggleFavorite(game) },
+                                    onOpen = { selectedGame = game },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowGames.size == 1) Spacer(Modifier.weight(1f))
+                        }
                         Spacer(Modifier.height(12.dp))
                     }
                 }
@@ -1673,6 +1690,72 @@ private fun GameDetailsDialog(
                     Text("إغلاق")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibrarySquareCard(
+    game: LoxaraGame,
+    cardColor: Color,
+    textColor: Color,
+    mutedColor: Color,
+    accent: Color,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(8.dp)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            ) {
+                GameImage(
+                    imageUrl = game.image,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp))
+                )
+                OutlinedButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.align(Alignment.TopStart).size(38.dp),
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = cardColor.copy(alpha = 0.88f),
+                        contentColor = if (isFavorite) Color(0xFFE34D72) else mutedColor
+                    )
+                ) {
+                    Text(if (isFavorite) "♥" else "♡", fontSize = 18.sp)
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                game.title,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                textAlign = TextAlign.End,
+                maxLines = 2
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                game.type,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 11.sp,
+                color = accent,
+                textAlign = TextAlign.End,
+                maxLines = 1
+            )
         }
     }
 }
