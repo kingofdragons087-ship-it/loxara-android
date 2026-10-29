@@ -450,6 +450,7 @@ private fun LoxaraHome(
     var selectedStore by remember { mutableStateOf("الكل") }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var youtubeChannelsExpanded by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("home") }
 
     val context = LocalContext.current
@@ -1504,6 +1505,94 @@ private fun LoxaraHome(
                         currentPage = "tutorial"
                         menuExpanded = false
                     }
+
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFF514A63))
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        "تابعونا على:",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Gold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    @Composable
+                    fun socialRow(
+                        mark: String,
+                        title: String,
+                        markColor: Color,
+                        action: () -> Unit
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = action)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(markColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    mark,
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                            Text(
+                                title,
+                                color = NightText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    socialRow("▶", "YouTube", Color(0xFFFF0033)) {
+                        youtubeChannelsExpanded = !youtubeChannelsExpanded
+                    }
+                    if (youtubeChannelsExpanded) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 12.dp, start = 12.dp, bottom = 4.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NightCard)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            repeat(3) { channelIndex ->
+                                Text(
+                                    "قناة YouTube ${channelIndex + 1} — يُضاف الرابط قريبًا",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 5.dp),
+                                    color = NightMuted,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
+                    socialRow("♪", "TikTok", Color(0xFF242424)) {}
+                    socialRow("◎", "Instagram", Color(0xFFC13584)) {}
+                    socialRow("●", "Reddit", Color(0xFFFF4500)) {}
 
                     Spacer(Modifier.height(8.dp))
                     Box(
