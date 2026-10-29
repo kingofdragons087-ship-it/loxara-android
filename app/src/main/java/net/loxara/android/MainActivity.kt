@@ -1532,22 +1532,33 @@ private fun LoxaraHome(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         @Composable
                         fun socialLogo(imageUrl: String, label: String, onClick: () -> Unit) {
-                            Surface(modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), color = NightCard, shape = RoundedCornerShape(12.dp)) {
-                                AsyncImage(model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(), contentDescription = label, modifier = Modifier.fillMaxSize().padding(9.dp))
+                            Surface(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), color = NightCard, shape = RoundedCornerShape(12.dp)) {
+                                AsyncImage(model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(), contentDescription = label, modifier = Modifier.fillMaxSize().padding(8.dp))
                             }
                         }
-                        socialLogo("https://cdn.simpleicons.org/Reddit/FF4500", "Reddit") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.reddit.com/"))) } }
-                        socialLogo("https://cdn.simpleicons.org/Instagram/E4405F", "Instagram") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/"))) } }
-                        socialLogo("https://cdn.simpleicons.org/TikTok/FFFFFF", "TikTok") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/"))) } }
                         socialLogo("https://cdn.simpleicons.org/YouTube/FF0033", "YouTube") { youtubeChannelsExpanded = !youtubeChannelsExpanded }
+                        socialLogo("https://cdn.simpleicons.org/TikTok/FFFFFF", "TikTok") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@loxara26x"))) } }
+                        socialLogo("https://cdn.simpleicons.org/Instagram/E4405F", "Instagram") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/tgb2022x/"))) } }
+                        socialLogo("https://cdn.simpleicons.org/X/FFFFFF", "X") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com/Loxara26x"))) } }
+                        socialLogo("https://cdn.simpleicons.org/Threads/FFFFFF", "Threads") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.threads.com/@tgb2022x"))) } }
                         socialLogo("https://www.loxara.net/favicon.ico", "LOXARA") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net"))) } }
                     }
                     if (youtubeChannelsExpanded) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            repeat(3) { channelIndex ->
-                                Surface(modifier = Modifier.padding(start = 8.dp).size(38.dp), color = NightCard, shape = RoundedCornerShape(10.dp)) {
-                                    Box(contentAlignment = Alignment.Center) { Text("${channelIndex + 1}", color = NightMuted, fontSize = 12.sp) }
-                                }
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
+                            listOf(
+                                "Zero Dawn" to "https://www.youtube.com/@ZeroDawn-o4c",
+                                "لوعبتك" to "https://www.youtube.com/@L3btk",
+                                "TGB" to "https://youtube.com/@tgb2022?si=V3TkMC0tr2hF-_-O"
+                            ).forEach { (channelName, channelUrl) ->
+                                Text(
+                                    channelName,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl))) }
+                                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    color = Gold,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.End
+                                )
                             }
                         }
                     }
