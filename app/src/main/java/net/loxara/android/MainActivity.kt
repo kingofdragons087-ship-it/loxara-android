@@ -1528,111 +1528,30 @@ private fun LoxaraHome(
                     )
                     Spacer(Modifier.height(6.dp))
 
-                    @Composable
-                    fun socialRow(
-                        mark: String,
-                        title: String,
-                        markColor: Color,
-                        action: () -> Unit
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = action)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(markColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                when (title) {
-                                    "YouTube" -> Canvas(Modifier.size(19.dp)) {
-                                        val play = Path().apply {
-                                            moveTo(size.width * 0.28f, size.height * 0.12f)
-                                            lineTo(size.width * 0.82f, size.height * 0.5f)
-                                            lineTo(size.width * 0.28f, size.height * 0.88f)
-                                            close()
-                                        }
-                                        drawPath(play, Color.White)
-                                    }
-                                    "TikTok" -> Text(
-                                        "♪",
-                                        color = Color.White,
-                                        fontSize = 23.sp,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                    "Instagram" -> Canvas(Modifier.size(20.dp)) {
-                                        drawRoundRect(
-                                            color = Color.White,
-                                            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.08f),
-                                            size = androidx.compose.ui.geometry.Size(size.width * 0.84f, size.height * 0.84f),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.22f),
-                                            style = Stroke(width = size.width * 0.1f)
-                                        )
-                                        drawCircle(
-                                            color = Color.White,
-                                            radius = size.width * 0.22f,
-                                            style = Stroke(width = size.width * 0.1f)
-                                        )
-                                        drawCircle(
-                                            color = Color.White,
-                                            radius = size.width * 0.055f,
-                                            center = androidx.compose.ui.geometry.Offset(size.width * 0.72f, size.height * 0.28f)
-                                        )
-                                    }
-                                    else -> Text(
-                                        "●",
-                                        color = Color.White,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                }
+                    Text("تابعونا على:", modifier = Modifier.fillMaxWidth(), color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
+                    Spacer(Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        @Composable
+                        fun socialLogo(imageUrl: String, label: String, onClick: () -> Unit) {
+                            Surface(modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), color = NightCard, shape = RoundedCornerShape(12.dp)) {
+                                AsyncImage(model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(), contentDescription = label, modifier = Modifier.fillMaxSize().padding(9.dp))
                             }
-                            Text(
-                                title,
-                                color = NightText,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
                         }
-                    }
-
-                    socialRow("▶", "YouTube", Color(0xFFFF0033)) {
-                        youtubeChannelsExpanded = !youtubeChannelsExpanded
+                        socialLogo("https://cdn.simpleicons.org/Reddit/FF4500", "Reddit") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.reddit.com/"))) } }
+                        socialLogo("https://cdn.simpleicons.org/Instagram/E4405F", "Instagram") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/"))) } }
+                        socialLogo("https://cdn.simpleicons.org/TikTok/FFFFFF", "TikTok") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/"))) } }
+                        socialLogo("https://cdn.simpleicons.org/YouTube/FF0033", "YouTube") { youtubeChannelsExpanded = !youtubeChannelsExpanded }
+                        socialLogo("https://www.loxara.net/favicon.ico", "LOXARA") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net"))) } }
                     }
                     if (youtubeChannelsExpanded) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 12.dp, start = 12.dp, bottom = 4.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NightCard)
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                             repeat(3) { channelIndex ->
-                                Text(
-                                    "قناة YouTube ${channelIndex + 1} — يُضاف الرابط قريبًا",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 5.dp),
-                                    color = NightMuted,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.End
-                                )
+                                Surface(modifier = Modifier.padding(start = 8.dp).size(38.dp), color = NightCard, shape = RoundedCornerShape(10.dp)) {
+                                    Box(contentAlignment = Alignment.Center) { Text("${channelIndex + 1}", color = NightMuted, fontSize = 12.sp) }
+                                }
                             }
                         }
                     }
-                    socialRow("♪", "TikTok", Color(0xFF242424)) {}
-                    socialRow("◎", "Instagram", Color(0xFFC13584)) {}
-                    socialRow("●", "Reddit", Color(0xFFFF4500)) {}
-
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
