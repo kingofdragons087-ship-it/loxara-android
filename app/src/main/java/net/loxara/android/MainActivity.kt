@@ -39,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -1125,34 +1126,35 @@ private fun LoxaraHome(
             libraryLoading && libraryGames.isEmpty() -> {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = cardColor)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 30.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.End
                     ) {
-                        CircularProgressIndicator(
-                            color = accent,
-                            strokeWidth = 3.dp
-                        )
-                        Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "جارٍ جلب بيانات مكتبة الألعاب...",
+                            text = "جارٍ تحميل مكتبة الألعاب",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.End
                         )
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "يتصل التطبيق بموقع LOXARA لتحميل الألعاب والتعريبات. قد يستغرق ذلك بضع ثوانٍ.",
+                            text = "يتصل التطبيق بموقع LOXARA لجلب الألعاب والتعريبات.",
                             fontSize = 13.sp,
                             color = mutedColor,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 20.sp
+                            textAlign = TextAlign.End,
+                            lineHeight = 19.sp
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = accent,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                     }
                 }
