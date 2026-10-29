@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -449,6 +451,7 @@ private fun LoxaraHome(
     var selectedStore by remember { mutableStateOf("الكل") }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var youtubeChannelsExpanded by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf("home") }
 
     val context = LocalContext.current
@@ -1486,6 +1489,127 @@ private fun LoxaraHome(
                         }
                     }
 
+                    Text(
+                        "تابعونا على حسابات LOXARA",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Gold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        @Composable
+                        fun socialIcon(
+                            icon: Int,
+                            label: String,
+                            onClick: () -> Unit
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onClick),
+                                color = NightCard,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = icon),
+                                    contentDescription = label,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(5.dp),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                                )
+                            }
+                        }
+
+                        socialIcon(R.drawable.loxara_logo, "LOXARA") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net"))
+                                )
+                            }
+                        }
+                        socialIcon(R.drawable.youtube, "YouTube") {
+                            youtubeChannelsExpanded = !youtubeChannelsExpanded
+                        }
+                        socialIcon(R.drawable.tiktok, "TikTok") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@loxara26x"))
+                                )
+                            }
+                        }
+                        socialIcon(R.drawable.instagram, "Instagram") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/tgb2022x/"))
+                                )
+                            }
+                        }
+                        socialIcon(R.drawable.social_x, "X") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com/Loxara26x"))
+                                )
+                            }
+                        }
+                        socialIcon(R.drawable.threads, "Threads") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.threads.com/@tgb2022x"))
+                                )
+                            }
+                        }
+                        socialIcon(R.drawable.reddit, "Reddit") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.reddit.com/r/Loxara/"))
+                                )
+                            }
+                        }
+                    }
+
+                    if (youtubeChannelsExpanded) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            listOf(
+                                "Zero Dawn" to "https://www.youtube.com/@ZeroDawn-o4c",
+                                "لوعبتك" to "https://www.youtube.com/@L3btk",
+                                "TGB" to "https://youtube.com/@tgb2022?si=V3TkMC0tr2hF-_-O"
+                            ).forEach { (channelName, channelUrl) ->
+                                Text(
+                                    channelName,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl))
+                                                )
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    color = Gold,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
                     Spacer(Modifier.weight(1f))
                     Text(
                         "LOXARA • تجربة ألعابك بطريقتك",
