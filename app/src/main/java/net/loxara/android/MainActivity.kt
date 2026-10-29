@@ -40,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +62,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1126,7 +1130,40 @@ private fun LoxaraHome(
 
         when {
             libraryLoading && libraryGames.isEmpty() -> {
-                CircularProgressIndicator(color = accent)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardColor)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = "جارٍ تحميل مكتبة الألعاب",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor,
+                            textAlign = TextAlign.End
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "يتصل التطبيق بموقع LOXARA لجلب الألعاب والتعريبات.",
+                            fontSize = 13.sp,
+                            color = mutedColor,
+                            textAlign = TextAlign.End,
+                            lineHeight = 19.sp
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = accent,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
+                }
             }
             libraryGames.isEmpty() -> {
                 MessageCard(
@@ -1474,6 +1511,59 @@ private fun LoxaraHome(
                         menuExpanded = false
                     }
 
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFF514A63))
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        "تابعونا على:",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Gold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        @Composable
+                        fun socialLogo(imageUrl: String, label: String, onClick: () -> Unit) {
+                            Surface(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), color = NightCard, shape = RoundedCornerShape(12.dp)) {
+                                AsyncImage(model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(), contentDescription = label, modifier = Modifier.fillMaxSize().padding(8.dp))
+                            }
+                        }
+                        socialLogo("https://cdn.simpleicons.org/YouTube/FF0033", "YouTube") { youtubeChannelsExpanded = !youtubeChannelsExpanded }
+                        socialLogo("https://cdn.simpleicons.org/TikTok/FFFFFF", "TikTok") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@loxara26x"))) } }
+                        socialLogo("https://cdn.simpleicons.org/Instagram/E4405F", "Instagram") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/tgb2022x/"))) } }
+                        socialLogo("https://cdn.simpleicons.org/X/FFFFFF", "X") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com/Loxara26x"))) } }
+                        socialLogo("https://cdn.simpleicons.org/Threads/FFFFFF", "Threads") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.threads.com/@tgb2022x"))) } }
+                        socialLogo("https://www.loxara.net/favicon.ico", "LOXARA") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net"))) } }
+                    }
+                    if (youtubeChannelsExpanded) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
+                            listOf(
+                                "Zero Dawn" to "https://www.youtube.com/@ZeroDawn-o4c",
+                                "لوعبتك" to "https://www.youtube.com/@L3btk",
+                                "TGB" to "https://youtube.com/@tgb2022?si=V3TkMC0tr2hF-_-O"
+                            ).forEach { (channelName, channelUrl) ->
+                                Text(
+                                    channelName,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl))) }
+                                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    color = Gold,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
