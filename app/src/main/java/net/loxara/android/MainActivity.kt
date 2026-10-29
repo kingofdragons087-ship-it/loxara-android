@@ -1528,7 +1528,6 @@ private fun LoxaraHome(
                     )
                     Spacer(Modifier.height(6.dp))
 
-                    Text("تابعونا على:", modifier = Modifier.fillMaxWidth(), color = Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         @Composable
