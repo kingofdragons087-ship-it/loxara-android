@@ -1123,7 +1123,39 @@ private fun LoxaraHome(
 
         when {
             libraryLoading && libraryGames.isEmpty() -> {
-                CircularProgressIndicator(color = accent)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardColor)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(
+                            color = accent,
+                            strokeWidth = 3.dp
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "جارٍ جلب بيانات مكتبة الألعاب...",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            text = "يتصل التطبيق بموقع LOXARA لتحميل الألعاب والتعريبات. قد يستغرق ذلك بضع ثوانٍ.",
+                            fontSize = 13.sp,
+                            color = mutedColor,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 20.sp
+                        )
+                    }
+                }
             }
             libraryGames.isEmpty() -> {
                 MessageCard(
