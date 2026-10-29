@@ -61,6 +61,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1543,17 +1546,53 @@ private fun LoxaraHome(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(34.dp)
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(markColor),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    mark,
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Black
-                                )
+                                when (title) {
+                                    "YouTube" -> Canvas(Modifier.size(19.dp)) {
+                                        val play = Path().apply {
+                                            moveTo(size.width * 0.28f, size.height * 0.12f)
+                                            lineTo(size.width * 0.82f, size.height * 0.5f)
+                                            lineTo(size.width * 0.28f, size.height * 0.88f)
+                                            close()
+                                        }
+                                        drawPath(play, Color.White)
+                                    }
+                                    "TikTok" -> Text(
+                                        "♪",
+                                        color = Color.White,
+                                        fontSize = 23.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                    "Instagram" -> Canvas(Modifier.size(20.dp)) {
+                                        drawRoundRect(
+                                            color = Color.White,
+                                            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.08f),
+                                            size = androidx.compose.ui.geometry.Size(size.width * 0.84f, size.height * 0.84f),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.22f),
+                                            style = Stroke(width = size.width * 0.1f)
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = size.width * 0.22f,
+                                            style = Stroke(width = size.width * 0.1f)
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = size.width * 0.055f,
+                                            center = androidx.compose.ui.geometry.Offset(size.width * 0.72f, size.height * 0.28f)
+                                        )
+                                    }
+                                    else -> Text(
+                                        "●",
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
                             }
                             Text(
                                 title,
