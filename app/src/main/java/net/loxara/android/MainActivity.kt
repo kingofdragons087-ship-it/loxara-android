@@ -17,6 +17,7 @@ import coil.request.ImageRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -66,7 +67,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -457,6 +460,10 @@ private fun LoxaraHome(
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var youtubeChannelsExpanded by remember { mutableStateOf(false) }
+    val swipeDensity = LocalDensity.current
+    val swipeEdgeWidth = with(swipeDensity) { 36.dp.toPx() }
+    val swipeThreshold = with(swipeDensity) { 85.dp.toPx() }
+
     var currentPage by remember { mutableStateOf("home") }
 
     val context = LocalContext.current
@@ -697,6 +704,30 @@ private fun LoxaraHome(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .pointerInput(menuExpanded) {
+                var startX = 0f
+                var totalDrag = 0f
+
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        startX = it.x
+                        totalDrag = 0f
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        totalDrag += dragAmount
+
+                        if (!menuExpanded &&
+                            startX <= swipeEdgeWidth &&
+                            totalDrag >= swipeThreshold
+                        ) {
+                            menuExpanded = true
+                            totalDrag = 0f
+                        }
+                    },
+                    onDragEnd = { totalDrag = 0f },
+                    onDragCancel = { totalDrag = 0f }
+                )
+            }
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.End
@@ -1407,6 +1438,23 @@ private fun LoxaraHome(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(menuExpanded) {
+                        var totalDrag = 0f
+
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDrag = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                totalDrag += dragAmount
+
+                                if (totalDrag <= -swipeThreshold) {
+                                    menuExpanded = false
+                                    totalDrag = 0f
+                                }
+                            },
+                            onDragEnd = { totalDrag = 0f },
+                            onDragCancel = { totalDrag = 0f }
+                        )
+                    }
                     .background(Color.Black.copy(alpha = 0.58f))
                     .clickable { menuExpanded = false }
             ) {
@@ -1553,40 +1601,6 @@ private fun LoxaraHome(
 
                     Spacer(Modifier.height(6.dp))
 
-                    Spacer(Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        @Composable
-                        fun socialLogo(imageUrl: String, label: String, onClick: () -> Unit) {
-                            Surface(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), color = NightCard, shape = RoundedCornerShape(12.dp)) {
-                                AsyncImage(model = ImageRequest.Builder(context).data(imageUrl).crossfade(true).build(), contentDescription = label, modifier = Modifier.fillMaxSize().padding(8.dp))
-                            }
-                        }
-                        socialLogo("https://cdn.simpleicons.org/YouTube/FF0033", "YouTube") { youtubeChannelsExpanded = !youtubeChannelsExpanded }
-                        socialLogo("https://cdn.simpleicons.org/TikTok/FFFFFF", "TikTok") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tiktok.com/@loxara26x"))) } }
-                        socialLogo("https://cdn.simpleicons.org/Instagram/E4405F", "Instagram") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/tgb2022x/"))) } }
-                        socialLogo("https://cdn.simpleicons.org/X/FFFFFF", "X") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com/Loxara26x"))) } }
-                        socialLogo("https://cdn.simpleicons.org/Threads/FFFFFF", "Threads") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.threads.com/@tgb2022x"))) } }
-                        socialLogo("https://www.loxara.net/favicon.ico", "LOXARA") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.loxara.net"))) } }
-                    }
-                    if (youtubeChannelsExpanded) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
-                            listOf(
-                                "Zero Dawn" to "https://www.youtube.com/@ZeroDawn-o4c",
-                                "لوعبتك" to "https://www.youtube.com/@L3btk",
-                                "TGB" to "https://youtube.com/@tgb2022?si=V3TkMC0tr2hF-_-O"
-                            ).forEach { (channelName, channelUrl) ->
-                                Text(
-                                    channelName,
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl))) }
-                                    }.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    color = Gold,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.End
-                                )
-                            }
-                        }
-                    }
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
