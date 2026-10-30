@@ -39,12 +39,35 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-
-      - name: Show APK Signing SHA-1
+      - name: Restore Release signing key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.LOXARA_RELEASE_KEYSTORE_BASE64 }}
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "Missing release keystore secret"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/loxara-signing"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/loxara-signing/loxara-release.jks"
+          test -s "$RUNNER_TEMP/loxara-signing/loxara-release.jks"
+          chmod 600 "$RUNNER_TEMP/loxara-signing/loxara-release.jks"
+
+      - name: Build signed Release APK
+        env:
+          LOXARA_RELEASE_KEYSTORE: ${{ runner.temp }}/loxara-signing/loxara-release.jks
+          LOXARA_RELEASE_STORE_PASSWORD: ${{ secrets.LOXARA_RELEASE_STORE_PASSWORD }}
+          LOXARA_RELEASE_KEY_ALIAS: ${{ secrets.LOXARA_RELEASE_KEY_ALIAS }}
+          LOXARA_RELEASE_KEY_PASSWORD: ${{ secrets.LOXARA_RELEASE_KEY_PASSWORD }}
+        run: |
+          test -s "$LOXARA_RELEASE_KEYSTORE" || { echo "Missing release keystore"; exit 1; }
+          test -n "$LOXARA_RELEASE_STORE_PASSWORD" || { echo "Missing keystore password"; exit 1; }
+          test -n "$LOXARA_RELEASE_KEY_ALIAS" || { echo "Missing key alias"; exit 1; }
+          test -n "$LOXARA_RELEASE_KEY_PASSWORD" || { echo "Missing private key password"; exit 1; }
+          gradle --no-daemon assembleRelease
+
+      - name: Show Release APK Signing SHA-1
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
 
           if [ ! -f "$APK" ]; then
@@ -63,6 +86,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: loxara-android-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: loxara-android-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

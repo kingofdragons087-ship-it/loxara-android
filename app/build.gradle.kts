@@ -17,6 +17,22 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("LOXARA_RELEASE_KEYSTORE") ?: "release-key.jks")
+            storePassword = System.getenv("LOXARA_RELEASE_STORE_PASSWORD")
+            keyAlias = System.getenv("LOXARA_RELEASE_KEY_ALIAS")
+            keyPassword = System.getenv("LOXARA_RELEASE_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
