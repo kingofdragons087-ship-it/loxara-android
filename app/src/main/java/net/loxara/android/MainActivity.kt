@@ -453,6 +453,7 @@ private fun LoxaraHome(
     var libraryError by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf("الكل") }
     var selectedStore by remember { mutableStateOf("الكل") }
+    var visibleLibraryCount by remember { mutableStateOf(10) }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var youtubeChannelsExpanded by remember { mutableStateOf(false) }
@@ -1077,7 +1078,10 @@ private fun LoxaraHome(
             listOf("الكل", "مجاني", "حصري", "VVIP").forEach { category ->
                 if (selectedCategory == category) {
                     Button(
-                        onClick = { selectedCategory = category },
+                        onClick = {
+                            selectedCategory = category
+                            visibleLibraryCount = 10
+                        },
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) {
@@ -1085,7 +1089,10 @@ private fun LoxaraHome(
                     }
                 } else {
                     OutlinedButton(
-                        onClick = { selectedCategory = category },
+                        onClick = {
+                            selectedCategory = category
+                            visibleLibraryCount = 10
+                        },
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = textColor)
                     ) {
@@ -1113,13 +1120,19 @@ private fun LoxaraHome(
             listOf("الكل", "Steam", "Epic Games Store", "PlayStation", "GOG", "أخرى", "غير محدد").forEach { store ->
                 if (selectedStore == store) {
                     Button(
-                        onClick = { selectedStore = store },
+                        onClick = {
+                            selectedStore = store
+                            visibleLibraryCount = 10
+                        },
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) { Text(store, fontWeight = FontWeight.Bold) }
                 } else {
                     OutlinedButton(
-                        onClick = { selectedStore = store },
+                        onClick = {
+                            selectedStore = store
+                            visibleLibraryCount = 10
+                        },
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = textColor)
                     ) { Text(store) }
@@ -1207,7 +1220,7 @@ private fun LoxaraHome(
                         mutedColor = mutedColor
                     )
                 } else {
-                    filteredLibrary.chunked(2).forEach { rowGames ->
+                    filteredLibrary.take(visibleLibraryCount).chunked(2).forEach { rowGames ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1228,6 +1241,22 @@ private fun LoxaraHome(
                             if (rowGames.size == 1) Spacer(Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(12.dp))
+                    }
+
+                    if (visibleLibraryCount < filteredLibrary.size) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                visibleLibraryCount = minOf(
+                                    visibleLibraryCount + 10,
+                                    filteredLibrary.size
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("عرض المزيد")
+                        }
                     }
                 }
             }
@@ -1394,6 +1423,7 @@ private fun LoxaraHome(
                             )
                         )
                         .clickable { }
+                        .verticalScroll(rememberScrollState())
                         .padding(20.dp),
                     horizontalAlignment = Alignment.End
                 ) {
@@ -1693,7 +1723,6 @@ private fun LoxaraHome(
                     }
 
                     Spacer(Modifier.height(16.dp))
-                    Spacer(Modifier.weight(1f))
                     Text(
                         "LOXARA • تجربة ألعابك بطريقتك",
                         color = NightMuted,
