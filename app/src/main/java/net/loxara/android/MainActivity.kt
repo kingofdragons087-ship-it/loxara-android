@@ -1,6 +1,11 @@
 package net.loxara.android
 
 import android.app.Activity
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -54,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -126,8 +132,44 @@ private data class SearchResponse(
 )
 
 class MainActivity : ComponentActivity() {
+    private var notificationTranslationUrl by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notificationTranslationUrl =
+            intent.getStringExtra("url")?.takeIf { isSafeLoxaraPage(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        notificationTranslationUrl =
+            intent?.getStringExtra("url")?.takeIf { isSafeLoxaraPage(it) }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "loxara_updates",
+                "تحديثات LOXARA",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات التعريبات الجديدة"
+            }
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(channel)
+        }
+
+        FirebaseMessaging.getInstance().subscribeToTopic("loxara_updates")
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                902
+            )
+        }
 
         val preferences = getSharedPreferences(
             "loxara_preferences",
@@ -628,6 +670,20 @@ private fun LoxaraHome(
     }
 
     var selectedInAppGame by remember { mutableStateOf<LoxaraGame?>(null) }
+
+    LaunchedEffect(notificationTranslationUrl) {
+        val url = notificationTranslationUrl
+        if (!url.isNullOrBlank() && isSafeLoxaraPage(url)) {
+            selectedGame = null
+            selectedInAppGame = LoxaraGame(
+                title = "تعريب جديد",
+                image = "",
+                type = "free",
+                url = url
+            )
+            notificationTranslationUrl = null
+        }
+    }
 
     fun openGamePage(game: LoxaraGame) {
         if (!isSafeLoxaraPage(game.url)) {
