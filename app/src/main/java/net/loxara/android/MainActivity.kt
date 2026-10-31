@@ -225,6 +225,10 @@ class MainActivity : ComponentActivity() {
                             preferences.edit()
                                 .putBoolean("dark_theme", it)
                                 .apply()
+                        },
+                        notificationTranslationUrl = this@MainActivity.notificationTranslationUrl,
+                        onNotificationHandled = {
+                            this@MainActivity.notificationTranslationUrl = null
                         }
                     )
                 }
@@ -484,7 +488,9 @@ private suspend fun mobileApiRequest(
 @Composable
 private fun LoxaraHome(
     isDarkTheme: Boolean,
-    onThemeToggle: (Boolean) -> Unit
+    onThemeToggle: (Boolean) -> Unit,
+    notificationTranslationUrl: String?,
+    onNotificationHandled: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var selectedPlatform by remember { mutableStateOf("الكل") }
@@ -673,16 +679,17 @@ private fun LoxaraHome(
 
     LaunchedEffect(notificationTranslationUrl) {
         val url = notificationTranslationUrl
-        if (!url.isNullOrBlank() && isSafeLoxaraPage(url)) {
-            selectedGame = null
-            selectedInAppGame = LoxaraGame(
-                title = "تعريب جديد",
-                image = "",
-                type = "free",
-                url = url
-            )
-            notificationTranslationUrl = null
-        }
+            ?.takeIf { isSafeLoxaraPage(it) }
+            ?: return@LaunchedEffect
+
+        selectedGame = null
+        selectedInAppGame = LoxaraGame(
+            title = "تعريب جديد",
+            image = "",
+            type = "free",
+            url = url
+        )
+        onNotificationHandled()
     }
 
     fun openGamePage(game: LoxaraGame) {
