@@ -58,6 +58,7 @@ class LoxaraMessagingService : FirebaseMessagingService() {
         super.onNewToken(token)
         com.google.firebase.messaging.FirebaseMessaging.getInstance()
             .subscribeToTopic("loxara_updates")
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("loxara_test")
     }
 
     private fun isSafeLoxaraNotificationUrl(value: String): Boolean {

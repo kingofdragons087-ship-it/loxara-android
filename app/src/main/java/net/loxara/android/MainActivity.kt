@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
         }
 
         FirebaseMessaging.getInstance().subscribeToTopic("loxara_updates")
+        FirebaseMessaging.getInstance().subscribeToTopic("loxara_test")
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
