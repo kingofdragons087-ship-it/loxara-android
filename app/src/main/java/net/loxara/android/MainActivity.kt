@@ -1368,6 +1368,7 @@ private fun LoxaraHome(
         selectedInAppGame?.let { game ->
             InAppTranslationPage(
                 game = game,
+                mobileToken = mobileToken,
                 onDismiss = { selectedInAppGame = null }
             )
         }
@@ -1856,10 +1857,44 @@ private fun MessageCard(
 @Composable
 private fun InAppTranslationPage(
     game: LoxaraGame,
+    mobileToken: String?,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val textColor = MaterialTheme.colorScheme.onSurface
+    var webViewUrl by remember(game.url, mobileToken) { mutableStateOf<String?>(null) }
+    var pageError by remember(game.url, mobileToken) { mutableStateOf<String?>(null) }
+    var isPreparingPage by remember(game.url, mobileToken) { mutableStateOf(true) }
+
+    LaunchedEffect(game.url, mobileToken) {
+        isPreparingPage = true
+        pageError = null
+        webViewUrl = null
+        try {
+            val targetUri = Uri.parse(game.url)
+            val targetPath = targetUri.encodedPath.orEmpty().ifBlank { "/" } +
+                targetUri.encodedQuery?.let { "?$it" }.orEmpty()
+
+            webViewUrl = if (mobileToken.isNullOrBlank()) {
+                game.url
+            } else {
+                val response = mobileApiRequest(
+                    path = "/api/mobile/web-login-ticket",
+                    method = "POST",
+                    payload = JSONObject().put("path", targetPath),
+                    token = mobileToken
+                )
+                response.optString("login_url")
+                    .takeIf { it.isNotBlank() && isSafeLoxaraPage(it) }
+                    ?: throw IOException("لم يُرجع الخادم رابط تسجيل دخول صالحًا.")
+            }
+        } catch (e: Exception) {
+            pageError = e.message?.take(180) ?: "تعذّر تجهيز صفحة التعريب."
+        } finally {
+            isPreparingPage = false
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxSize(),
@@ -1882,46 +1917,64 @@ private fun InAppTranslationPage(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                AndroidView(
-                    modifier = Modifier.weight(1f),
-                    factory = { viewContext ->
-                        WebView(viewContext).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.loadsImagesAutomatically = true
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: android.webkit.WebResourceRequest
-                                ): Boolean {
-                                    val uri = request.url
-                                    val host = uri.host?.lowercase().orEmpty()
-                                    val isLoxara = uri.scheme == "https" &&
-                                        (host == "loxara.net" || host.endsWith(".loxara.net"))
-                                    if (isLoxara) return false
+                when {
+                    isPreparingPage -> Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                    pageError != null -> Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            pageError.orEmpty(),
+                            color = textColor,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    webViewUrl != null -> AndroidView(
+                        modifier = Modifier.weight(1f),
+                        factory = { viewContext ->
+                            WebView(viewContext).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.loadsImagesAutomatically = true
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: android.webkit.WebResourceRequest
+                                    ): Boolean {
+                                        val uri = request.url
+                                        val host = uri.host?.lowercase().orEmpty()
+                                        val isLoxara = uri.scheme == "https" &&
+                                            (host == "loxara.net" || host.endsWith(".loxara.net"))
+                                        if (isLoxara) return false
+                                        if (uri.scheme == "https") {
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                            } catch (_: Exception) { }
+                                        }
+                                        return true
+                                    }
+                                }
+                                setDownloadListener { url, _, _, _, _ ->
+                                    val uri = Uri.parse(url)
                                     if (uri.scheme == "https") {
                                         try {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                                         } catch (_: Exception) { }
                                     }
-                                    return true
                                 }
+                                loadUrl(webViewUrl!!)
                             }
-                            setDownloadListener { url, _, _, _, _ ->
-                                val uri = Uri.parse(url)
-                                if (uri.scheme == "https") {
-                                    try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                    } catch (_: Exception) { }
-                                }
-                            }
-                            loadUrl(game.url)
+                        },
+                        update = { view ->
+                            if (view.url != webViewUrl) view.loadUrl(webViewUrl!!)
                         }
-                    },
-                    update = { view ->
-                        if (view.url != game.url) view.loadUrl(game.url)
-                    }
-                )
+                    )
+                }
             }
         }
     }
