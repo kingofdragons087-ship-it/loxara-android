@@ -821,20 +821,66 @@ private fun LoxaraHome(
                 }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "LOXARA",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp,
-                    color = accent
-                )
-                Text(
-                    text = "PRO  •  GAMING LIBRARY",
-                    fontSize = 10.sp,
-                    letterSpacing = 2.sp,
-                    color = mutedColor
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (mobileAccount != null) {
+                    val homeAvatarUrl = mobileAccount!!.avatar
+                    val homeAvatarUri = Uri.parse(homeAvatarUrl)
+                    val homeAvatarHost = homeAvatarUri.host?.lowercase().orEmpty()
+                    val showHomeAvatar = homeAvatarUrl.isNotBlank() &&
+                        homeAvatarUri.scheme == "https" &&
+                        (homeAvatarHost.endsWith(".googleusercontent.com") ||
+                            homeAvatarHost == "googleusercontent.com" ||
+                            homeAvatarHost == "www.loxara.net" ||
+                            homeAvatarHost == "loxara.net")
+
+                    if (showHomeAvatar) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(homeAvatarUrl)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = "صورة حسابك",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(NightSecondary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                mobileAccount!!.name.firstOrNull()?.toString() ?: "L",
+                                color = GoldLight,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "LOXARA",
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp,
+                        color = accent
+                    )
+                    Text(
+                        text = "PRO  •  GAMING LIBRARY",
+                        fontSize = 10.sp,
+                        letterSpacing = 2.sp,
+                        color = mutedColor
+                    )
+                }
             }
         }
 
