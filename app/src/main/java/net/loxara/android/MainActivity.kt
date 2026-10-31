@@ -1575,25 +1575,68 @@ private fun LoxaraHome(
                             containerColor = NightCard
                         )
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            horizontalAlignment = Alignment.End
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                mobileAccount?.name ?: "مرحبًا بك",
-                                color = NightText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                mobileAccount?.label ?: "زائر — سجّل الدخول لمزامنة حالة حسابك",
-                                color = GoldLight,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.End
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    mobileAccount?.name ?: "مرحبًا بك",
+                                    color = NightText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    mobileAccount?.label ?: "زائر — سجّل الدخول لمزامنة حالة حسابك",
+                                    color = GoldLight,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+
+                            val avatarUrl = mobileAccount?.avatar.orEmpty()
+                            val avatarUri = Uri.parse(avatarUrl)
+                            val safeAvatar = avatarUrl.isNotBlank() &&
+                                avatarUri.scheme == "https" &&
+                                (avatarUri.host?.lowercase()?.endsWith("googleusercontent.com") == true ||
+                                    avatarUri.host?.lowercase() in setOf("www.loxara.net", "loxara.net"))
+
+                            if (safeAvatar) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(avatarUrl)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = "صورة حساب Google",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(CircleShape)
+                                        .background(NightSecondary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        mobileAccount?.name?.firstOrNull()?.toString() ?: "L",
+                                        color = GoldLight,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
                             if (mobileAccount == null) {
                                 Spacer(Modifier.height(12.dp))
                                 Button(
