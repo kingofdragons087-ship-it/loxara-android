@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.VideoView
+import android.widget.MediaController
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -56,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -1457,24 +1461,32 @@ private fun LoxaraHome(
                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(210.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("▶", fontSize = 52.sp, color = accent)
-                        }
-                        Spacer(Modifier.height(16.dp))
                         Text(
-                            "سيُضاف فيديو شرح التطبيق هنا عند توفير رابط الفيديو.",
+                            "دليل استخدام LOXARA PRO",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = textColor,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.End
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        LoxaraProVideoPlayer()
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Text(
+                            "شاهد الشرح لتتعرف على طريقة استخدام التطبيق واستكشاف مكتبة الألعاب والتعريبات.",
                             modifier = Modifier.fillMaxWidth(),
                             color = mutedColor,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.End,
                             lineHeight = 24.sp
                         )
+
                         Spacer(Modifier.height(12.dp))
+
                         Text(
                             "يمكنك البحث عن الألعاب، وتصفح المكتبة، وفتح صفحات الألعاب من المتصفح، وحفظ الألعاب التي تفضلها باستخدام رمز القلب.",
                             modifier = Modifier.fillMaxWidth(),
@@ -2222,4 +2234,55 @@ private fun GameImage(
             .background(placeholder)
             .clip(RoundedCornerShape(12.dp))
     )
+}
+
+
+@Composable
+private fun LoxaraProVideoPlayer() {
+    val context = LocalContext.current
+    val videoView = remember {
+        VideoView(context)
+    }
+
+    DisposableEffect(videoView) {
+        onDispose {
+            videoView.stopPlayback()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(9f / 16f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.Black)
+            .border(
+                width = 1.dp,
+                color = Gold,
+                shape = RoundedCornerShape(20.dp)
+            )
+    ) {
+        AndroidView(
+            factory = { viewContext ->
+                videoView.apply {
+                    val controller = MediaController(viewContext)
+
+                    controller.setAnchorView(this)
+                    setMediaController(controller)
+
+                    setVideoURI(
+                        Uri.parse(
+                            "android.resource://${viewContext.packageName}/${R.raw.loxara_pro}"
+                        )
+                    )
+
+                    setOnPreparedListener { player ->
+                        player.isLooping = true
+                        start()
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
