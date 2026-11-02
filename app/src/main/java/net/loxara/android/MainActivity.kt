@@ -825,20 +825,66 @@ private fun LoxaraHome(
                 }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "LOXARA",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp,
-                    color = accent
-                )
-                Text(
-                    text = "PRO  •  GAMING LIBRARY",
-                    fontSize = 10.sp,
-                    letterSpacing = 2.sp,
-                    color = mutedColor
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (mobileAccount != null) {
+                    val homeAvatarUrl = mobileAccount!!.avatar
+                    val homeAvatarUri = Uri.parse(homeAvatarUrl)
+                    val homeAvatarHost = homeAvatarUri.host?.lowercase().orEmpty()
+                    val showHomeAvatar = homeAvatarUrl.isNotBlank() &&
+                        homeAvatarUri.scheme == "https" &&
+                        (homeAvatarHost.endsWith(".googleusercontent.com") ||
+                            homeAvatarHost == "googleusercontent.com" ||
+                            homeAvatarHost == "www.loxara.net" ||
+                            homeAvatarHost == "loxara.net")
+
+                    if (showHomeAvatar) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(homeAvatarUrl)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = "صورة حسابك",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(NightSecondary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                mobileAccount!!.name.firstOrNull()?.toString() ?: "L",
+                                color = GoldLight,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "LOXARA",
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp,
+                        color = accent
+                    )
+                    Text(
+                        text = "PRO  •  GAMING LIBRARY",
+                        fontSize = 10.sp,
+                        letterSpacing = 2.sp,
+                        color = mutedColor
+                    )
+                }
             }
         }
 
@@ -1372,6 +1418,7 @@ private fun LoxaraHome(
         selectedInAppGame?.let { game ->
             InAppTranslationPage(
                 game = game,
+                mobileToken = mobileToken,
                 onDismiss = { selectedInAppGame = null }
             )
         }
@@ -1586,25 +1633,68 @@ private fun LoxaraHome(
                             containerColor = NightCard
                         )
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            horizontalAlignment = Alignment.End
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                mobileAccount?.name ?: "مرحبًا بك",
-                                color = NightText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                mobileAccount?.label ?: "زائر — سجّل الدخول لمزامنة حالة حسابك",
-                                color = GoldLight,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.End
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    mobileAccount?.name ?: "مرحبًا بك",
+                                    color = NightText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    mobileAccount?.label ?: "زائر — سجّل الدخول لمزامنة حالة حسابك",
+                                    color = GoldLight,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.End
+                                )
+                            }
+
+                            val avatarUrl = mobileAccount?.avatar.orEmpty()
+                            val avatarUri = Uri.parse(avatarUrl)
+                            val safeAvatar = avatarUrl.isNotBlank() &&
+                                avatarUri.scheme == "https" &&
+                                (avatarUri.host?.lowercase()?.endsWith("googleusercontent.com") == true ||
+                                    avatarUri.host?.lowercase() in setOf("www.loxara.net", "loxara.net"))
+
+                            if (safeAvatar) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(avatarUrl)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = "صورة حساب Google",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(CircleShape)
+                                        .background(NightSecondary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        mobileAccount?.name?.firstOrNull()?.toString() ?: "L",
+                                        color = GoldLight,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
                             if (mobileAccount == null) {
                                 Spacer(Modifier.height(12.dp))
                                 Button(
@@ -1868,10 +1958,44 @@ private fun MessageCard(
 @Composable
 private fun InAppTranslationPage(
     game: LoxaraGame,
+    mobileToken: String?,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val textColor = MaterialTheme.colorScheme.onSurface
+    var webViewUrl by remember(game.url, mobileToken) { mutableStateOf<String?>(null) }
+    var pageError by remember(game.url, mobileToken) { mutableStateOf<String?>(null) }
+    var isPreparingPage by remember(game.url, mobileToken) { mutableStateOf(true) }
+
+    LaunchedEffect(game.url, mobileToken) {
+        isPreparingPage = true
+        pageError = null
+        webViewUrl = null
+        try {
+            val targetUri = Uri.parse(game.url)
+            val targetPath = targetUri.encodedPath.orEmpty().ifBlank { "/" } +
+                targetUri.encodedQuery?.let { "?$it" }.orEmpty()
+
+            webViewUrl = if (mobileToken.isNullOrBlank()) {
+                game.url
+            } else {
+                val response = mobileApiRequest(
+                    path = "/api/mobile/web-login-ticket",
+                    method = "POST",
+                    payload = JSONObject().put("path", targetPath),
+                    token = mobileToken
+                )
+                response.optString("login_url")
+                    .takeIf { it.isNotBlank() && isSafeLoxaraPage(it) }
+                    ?: throw IOException("لم يُرجع الخادم رابط تسجيل دخول صالحًا.")
+            }
+        } catch (e: Exception) {
+            pageError = e.message?.take(180) ?: "تعذّر تجهيز صفحة التعريب."
+        } finally {
+            isPreparingPage = false
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxSize(),
@@ -1894,46 +2018,64 @@ private fun InAppTranslationPage(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                AndroidView(
-                    modifier = Modifier.weight(1f),
-                    factory = { viewContext ->
-                        WebView(viewContext).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.loadsImagesAutomatically = true
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: android.webkit.WebResourceRequest
-                                ): Boolean {
-                                    val uri = request.url
-                                    val host = uri.host?.lowercase().orEmpty()
-                                    val isLoxara = uri.scheme == "https" &&
-                                        (host == "loxara.net" || host.endsWith(".loxara.net"))
-                                    if (isLoxara) return false
+                when {
+                    isPreparingPage -> Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                    pageError != null -> Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            pageError.orEmpty(),
+                            color = textColor,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    webViewUrl != null -> AndroidView(
+                        modifier = Modifier.weight(1f),
+                        factory = { viewContext ->
+                            WebView(viewContext).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.loadsImagesAutomatically = true
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: android.webkit.WebResourceRequest
+                                    ): Boolean {
+                                        val uri = request.url
+                                        val host = uri.host?.lowercase().orEmpty()
+                                        val isLoxara = uri.scheme == "https" &&
+                                            (host == "loxara.net" || host.endsWith(".loxara.net"))
+                                        if (isLoxara) return false
+                                        if (uri.scheme == "https") {
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                            } catch (_: Exception) { }
+                                        }
+                                        return true
+                                    }
+                                }
+                                setDownloadListener { url, _, _, _, _ ->
+                                    val uri = Uri.parse(url)
                                     if (uri.scheme == "https") {
                                         try {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                                         } catch (_: Exception) { }
                                     }
-                                    return true
                                 }
+                                loadUrl(webViewUrl!!)
                             }
-                            setDownloadListener { url, _, _, _, _ ->
-                                val uri = Uri.parse(url)
-                                if (uri.scheme == "https") {
-                                    try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                    } catch (_: Exception) { }
-                                }
-                            }
-                            loadUrl(game.url)
+                        },
+                        update = { view ->
+                            if (view.url != webViewUrl) view.loadUrl(webViewUrl!!)
                         }
-                    },
-                    update = { view ->
-                        if (view.url != game.url) view.loadUrl(game.url)
-                    }
-                )
+                    )
+                }
             }
         }
     }
