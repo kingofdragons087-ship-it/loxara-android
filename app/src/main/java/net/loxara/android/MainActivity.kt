@@ -309,7 +309,7 @@ private suspend fun searchLoxaraGames(query: String): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/0.1.0")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.0.0")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -375,7 +375,7 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/0.2.0")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.0.0")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -502,7 +502,7 @@ private suspend fun mobileApiRequest(
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "LOXARA-PRO-Android/0.2.0")
+            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.0.0")
             if (payload != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -702,6 +702,7 @@ private fun LoxaraHome(
                     .apply()
                 mobileToken = null
                 mobileAccount = null
+                if (currentPage == "favorites") currentPage = "home"
                 authMessage = "تم تسجيل الخروج من التطبيق."
                 menuExpanded = false
             }
@@ -1267,7 +1268,13 @@ private fun LoxaraHome(
                         mutedColor = mutedColor,
                         accent = accent,
                         isFavorite = game.url in favoriteUrls,
-                        onToggleFavorite = { toggleFavorite(game) },
+                        onToggleFavorite = {
+                            if (mobileAccount == null) {
+                                startGoogleSignIn()
+                            } else {
+                                toggleFavorite(game)
+                            }
+                        },
                         onOpen = { openGamePage(game) }
                     )
                     Spacer(Modifier.height(12.dp))
@@ -1487,7 +1494,13 @@ private fun LoxaraHome(
                                     mutedColor = mutedColor,
                                     accent = accent,
                                     isFavorite = game.url in favoriteUrls,
-                                    onToggleFavorite = { toggleFavorite(game) },
+                                    onToggleFavorite = {
+                                        if (mobileAccount == null) {
+                                            startGoogleSignIn()
+                                        } else {
+                                            toggleFavorite(game)
+                                        }
+                                    },
                                     onOpen = { selectedGame = game },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -1543,7 +1556,7 @@ private fun LoxaraHome(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "الإصدار 0.1.0",
+            "الإصدار 2.0.0",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
@@ -1855,9 +1868,11 @@ private fun LoxaraHome(
                         currentPage = "home"
                         menuExpanded = false
                     }
-                    drawerItem("♥", "ألعابي المفضلة") {
-                        currentPage = "favorites"
-                        menuExpanded = false
+                    if (mobileAccount != null) {
+                        drawerItem("♥", "ألعابي المفضلة") {
+                            currentPage = "favorites"
+                            menuExpanded = false
+                        }
                     }
                     drawerItem("ⓘ", "طريقة استخدام التطبيق") {
                         currentPage = "tutorial"

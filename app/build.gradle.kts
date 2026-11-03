@@ -13,8 +13,8 @@ android {
         applicationId = "net.loxara.android"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.00"
+        versionCode = 3
+        versionName = "2.0.0"
     }
 
     signingConfigs {
