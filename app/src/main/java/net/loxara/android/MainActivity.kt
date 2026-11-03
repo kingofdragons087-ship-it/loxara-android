@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2201,6 +2202,23 @@ private fun UpcomingAnnouncementsSection(
     onRefresh: () -> Unit,
     onSelect: (UpcomingAnnouncement) -> Unit
 ) {
+    val pages = announcements.chunked(2)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val pageCount = pages.size
+
+    // الانتقال التلقائي بين مجموعات الصور.
+    LaunchedEffect(pageCount) {
+        if (pageCount > 1) {
+            listState.scrollToItem(0)
+            while (true) {
+                delay(4500)
+                val nextPage = (listState.firstVisibleItemIndex + 1) % pageCount
+                listState.animateScrollToItem(nextPage)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.End
@@ -2263,80 +2281,131 @@ private fun UpcomingAnnouncementsSection(
             }
 
             else -> {
-                announcements.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowItems.forEach { item ->
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onSelect(item) },
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = cardColor
-                                )
-                            ) {
-                                Column {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(135.dp)
-                                    ) {
-                                        GameImage(
-                                            imageUrl = item.image,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(RoundedCornerShape(14.dp))
-                                        )
+                androidx.compose.foundation.lazy.LazyRow(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth(),
+                    userScrollEnabled = true
+                ) {
+                    items(pageCount) { pageIndex ->
+                        val rowItems = pages[pageIndex]
+
+                        Row(
+                            modifier = Modifier
+                                .fillParentMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { item ->
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelect(item) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = cardColor
+                                    )
+                                ) {
+                                    Column {
                                         Box(
                                             modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(8.dp)
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(Gold, Color(0xFF8A672C))
-                                                    ),
-                                                    RoundedCornerShape(8.dp)
+                                                .fillMaxWidth()
+                                                .height(135.dp)
+                                        ) {
+                                            GameImage(
+                                                imageUrl = item.image,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(14.dp))
+                                            )
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(8.dp)
+                                                    .background(
+                                                        Brush.horizontalGradient(
+                                                            listOf(Gold, Color(0xFF8A672C))
+                                                        ),
+                                                        RoundedCornerShape(8.dp)
+                                                    )
+                                                    .padding(
+                                                        horizontal = 9.dp,
+                                                        vertical = 4.dp
+                                                    )
+                                            ) {
+                                                Text(
+                                                    "قريبًا",
+                                                    color = Color.Black,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Black
                                                 )
+                                            }
+                                        }
+
+                                        Text(
+                                            item.title,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
                                                 .padding(
                                                     horizontal = 9.dp,
-                                                    vertical = 4.dp
-                                                )
-                                        ) {
-                                            Text(
-                                                "قريبًا",
-                                                color = Color.Black,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Black
-                                            )
-                                        }
+                                                    vertical = 11.dp
+                                                ),
+                                            color = textColor,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.End,
+                                            maxLines = 2,
+                                            lineHeight = 18.sp
+                                        )
                                     }
-
-                                    Text(
-                                        item.title,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(
-                                                horizontal = 9.dp,
-                                                vertical = 11.dp
-                                            ),
-                                        color = textColor,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.End,
-                                        maxLines = 2,
-                                        lineHeight = 18.sp
-                                    )
                                 }
                             }
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(Modifier.weight(1f))
+
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                }
+
+                if (pageCount > 1) {
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(pageCount) { index ->
+                            val selected = listState.firstVisibleItemIndex == index
+
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(
+                                        width = if (selected) 20.dp else 7.dp,
+                                        height = 7.dp
+                                    )
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) accent else mutedColor.copy(alpha = 0.45f)
+                                    )
+                                    .clickable {
+                                        scope.launch {
+                                            listState.animateScrollToItem(index)
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                if (loading) {
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent
+                    )
                 }
             }
         }
