@@ -135,6 +135,60 @@ private data class SearchResponse(
     val error: String? = null
 )
 
+private data class UpcomingAnnouncement(
+    val id: Int,
+    val title: String,
+    val image: String,
+    val message: String,
+    val releaseDate: String,
+    val detailsUrl: String
+)
+
+private suspend fun fetchUpcomingAnnouncements(): Pair<List<UpcomingAnnouncement>, String?> {
+    return try {
+        val response = mobileApiRequest(
+            path = "/api/mobile/upcoming-announcements",
+            method = "GET"
+        )
+        if (!response.optBoolean("success")) {
+            throw IOException("تعذّر تحميل التعريبات القادمة.")
+        }
+
+        val array = response.optJSONArray("announcements")
+        val items = mutableListOf<UpcomingAnnouncement>()
+
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val title = item.optString("title").trim()
+                val image = item.optString("image").trim()
+
+                if (title.isBlank() || image.isBlank()) continue
+
+                val imageUri = Uri.parse(image)
+                if (imageUri.scheme != "https" ||
+                    imageUri.host?.lowercase() !in setOf("loxara.net", "www.loxara.net")
+                ) continue
+
+                items.add(
+                    UpcomingAnnouncement(
+                        id = item.optInt("id"),
+                        title = title,
+                        image = image,
+                        message = item.optString("message"),
+                        releaseDate = item.optString("release_date"),
+                        detailsUrl = item.optString("details_url")
+                    )
+                )
+            }
+        }
+        items to null
+    } catch (e: Exception) {
+        emptyList<UpcomingAnnouncement>() to
+            (e.message ?: "تعذّر الاتصال بموقع LOXARA.")
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var notificationTranslationUrl by mutableStateOf<String?>(null)
 
@@ -511,6 +565,15 @@ private fun LoxaraHome(
     var selectedStore by remember { mutableStateOf("الكل") }
     var visibleLibraryCount by remember { mutableStateOf(10) }
     var selectedGame by remember { mutableStateOf<LoxaraGame?>(null) }
+
+    var upcomingAnnouncements by remember {
+        mutableStateOf<List<UpcomingAnnouncement>>(emptyList())
+    }
+    var upcomingLoading by remember { mutableStateOf(false) }
+    var upcomingError by remember { mutableStateOf<String?>(null) }
+    var selectedUpcoming by remember {
+        mutableStateOf<UpcomingAnnouncement?>(null)
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     var youtubeChannelsExpanded by remember { mutableStateOf(false) }
     val swipeDensity = LocalDensity.current
@@ -732,6 +795,20 @@ private fun LoxaraHome(
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val cardColor = MaterialTheme.colorScheme.surface
     val accent = if (isDarkTheme) Gold else Purple
+
+    LaunchedEffect(currentPage) {
+        if (currentPage == "home") {
+            upcomingLoading = true
+            val result = fetchUpcomingAnnouncements()
+            if (result.second == null || upcomingAnnouncements.isEmpty()) {
+                upcomingAnnouncements = result.first
+                upcomingError = result.second
+            } else {
+                upcomingError = result.second
+            }
+            upcomingLoading = false
+        }
+    }
 
     LaunchedEffect(search) {
         val query = search.trim()
@@ -991,6 +1068,37 @@ private fun LoxaraHome(
                     )
                 }
             }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        UpcomingAnnouncementsSection(
+            announcements = upcomingAnnouncements,
+            loading = upcomingLoading,
+            error = upcomingError,
+            accent = accent,
+            cardColor = cardColor,
+            textColor = textColor,
+            mutedColor = mutedColor,
+            onRefresh = {
+                coroutineScope.launch {
+                    upcomingLoading = true
+                    val result = fetchUpcomingAnnouncements()
+                    if (result.second == null || upcomingAnnouncements.isEmpty()) {
+                        upcomingAnnouncements = result.first
+                    }
+                    upcomingError = result.second
+                    upcomingLoading = false
+                }
+            },
+            onSelect = { selectedUpcoming = it }
+        )
+
+        selectedUpcoming?.let { announcement ->
+            UpcomingAnnouncementDialog(
+                announcement = announcement,
+                onDismiss = { selectedUpcoming = null }
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -2075,6 +2183,266 @@ private fun InAppTranslationPage(
                             if (view.url != webViewUrl) view.loadUrl(webViewUrl!!)
                         }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingAnnouncementsSection(
+    announcements: List<UpcomingAnnouncement>,
+    loading: Boolean,
+    error: String?,
+    accent: Color,
+    cardColor: Color,
+    textColor: Color,
+    mutedColor: Color,
+    onRefresh: () -> Unit,
+    onSelect: (UpcomingAnnouncement) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.End
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onRefresh,
+                enabled = !loading,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("↻ تحديث")
+            }
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    "التعريبات القادمة",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    color = accent
+                )
+                Text(
+                    "قريبًا في عالم LOXARA",
+                    fontSize = 12.sp,
+                    color = mutedColor
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        when {
+            loading && announcements.isEmpty() -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = cardColor),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(color = accent)
+                        Spacer(Modifier.height(10.dp))
+                        Text("جارٍ تحميل التعريبات القادمة...", color = mutedColor)
+                    }
+                }
+            }
+
+            announcements.isEmpty() -> {
+                MessageCard(
+                    text = error ?: "لا توجد تعريبات قادمة معلنة حاليًا.",
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    mutedColor = mutedColor
+                )
+            }
+
+            else -> {
+                announcements.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { item ->
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSelect(item) },
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = cardColor
+                                )
+                            ) {
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(135.dp)
+                                    ) {
+                                        GameImage(
+                                            imageUrl = item.image,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(8.dp)
+                                                .background(
+                                                    Brush.horizontalGradient(
+                                                        listOf(Gold, Color(0xFF8A672C))
+                                                    ),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .padding(
+                                                    horizontal = 9.dp,
+                                                    vertical = 4.dp
+                                                )
+                                        ) {
+                                            Text(
+                                                "قريبًا",
+                                                color = Color.Black,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Black
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        item.title,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                horizontal = 9.dp,
+                                                vertical = 11.dp
+                                            ),
+                                        color = textColor,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 2,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingAnnouncementDialog(
+    announcement: UpcomingAnnouncement,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val cardColor = MaterialTheme.colorScheme.surface
+    val accent = MaterialTheme.colorScheme.primary
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                GameImage(
+                    imageUrl = announcement.image,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(205.dp)
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    announcement.title,
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Black,
+                    color = accent,
+                    textAlign = TextAlign.End
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    announcement.message.ifBlank {
+                        "سيتم الإعلان عن تفاصيل التعريب قريبًا."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 14.sp,
+                    lineHeight = 23.sp,
+                    color = textColor,
+                    textAlign = TextAlign.End
+                )
+
+                if (announcement.releaseDate.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "تاريخ إصدار اللعبة: ${announcement.releaseDate}",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = mutedColor,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.End
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                val detailsUri = Uri.parse(announcement.detailsUrl)
+                val safeDetailsUrl =
+                    detailsUri.scheme == "https" &&
+                    detailsUri.host?.lowercase() in setOf(
+                        "store.steampowered.com",
+                        "www.steampowered.com"
+                    )
+
+                if (safeDetailsUrl) {
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, detailsUri)
+                                )
+                            } catch (_: Exception) {
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent
+                        )
+                    ) {
+                        Text("عرض اللعبة على Steam")
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("إغلاق")
                 }
             }
         }
