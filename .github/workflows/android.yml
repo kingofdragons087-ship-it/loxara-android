@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -83,9 +83,25 @@ jobs:
           echo "===== APK SIGNATURE CERTIFICATE ====="
           "$APKSIGNER" verify --print-certs "$APK"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: loxara-android-release
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+      - name: Publish downloadable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          sha256sum "$APK" > app-release.apk.sha256
+
+          if gh release view v2.1.0 >/dev/null 2>&1; then
+            gh release upload v2.1.0 "$APK" app-release.apk.sha256 --clobber
+          else
+            gh release create v2.1.0 "$APK" app-release.apk.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "LOXARA PRO 2.1.0" \
+              --notes "LOXARA PRO Android 2.1.0
+
+          - Added animated LOXARA PRO GIF.
+          - Added authenticated subscription access through the LOXARA website.
+          - Subscription plans and payment activation remain controlled by the server.
+
+          Install the signed APK on your Android device."
+          fi
