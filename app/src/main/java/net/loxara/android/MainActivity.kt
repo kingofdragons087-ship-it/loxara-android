@@ -6,6 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.os.Build
+import android.graphics.Canvas
+import android.graphics.Movie
+import android.os.SystemClock
+import android.view.View
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -309,7 +313,7 @@ private suspend fun searchLoxaraGames(query: String): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.0.0")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -375,7 +379,7 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.0.0")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -502,7 +506,7 @@ private suspend fun mobileApiRequest(
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.0.0")
+            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
             if (payload != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -966,6 +970,12 @@ private fun LoxaraHome(
                 }
             }
         }
+
+        AnimatedLoxaraGif(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+        )
 
         Spacer(Modifier.height(16.dp))
 
@@ -2830,6 +2840,47 @@ private fun GameImage(
     )
 }
 
+
+@Composable
+private fun AnimatedLoxaraGif(modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { viewContext ->
+            object : View(viewContext) {
+                private val movie: Movie? = viewContext.assets.open("loxarapro.gif").use {
+                    Movie.decodeStream(it)
+                }
+                private val startedAt = SystemClock.uptimeMillis()
+
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    val gif = movie ?: return
+                    val duration = gif.duration().takeIf { it > 0 } ?: 1000
+                    gif.setTime(((SystemClock.uptimeMillis() - startedAt) % duration).toInt())
+
+                    val sourceWidth = gif.width().coerceAtLeast(1)
+                    val sourceHeight = gif.height().coerceAtLeast(1)
+                    val scale = minOf(
+                        width.toFloat() / sourceWidth,
+                        height.toFloat() / sourceHeight
+                    )
+                    val drawWidth = sourceWidth * scale
+                    val drawHeight = sourceHeight * scale
+
+                    canvas.save()
+                    canvas.translate(
+                        (width - drawWidth) / 2f,
+                        (height - drawHeight) / 2f
+                    )
+                    canvas.scale(scale, scale)
+                    gif.draw(canvas, 0f, 0f)
+                    canvas.restore()
+                    postInvalidateDelayed(16)
+                }
+            }
+        },
+        modifier = modifier
+    )
+}
 
 @Composable
 private fun LoxaraProVideoPlayer() {
