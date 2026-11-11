@@ -244,6 +244,12 @@ class MainActivity : ComponentActivity() {
             var isDarkTheme by remember {
                 mutableStateOf(preferences.getBoolean("dark_theme", true))
             }
+            var showWelcomeSplash by remember { mutableStateOf(true) }
+
+            LaunchedEffect(Unit) {
+                delay(2600)
+                showWelcomeSplash = false
+            }
 
             val colors = if (isDarkTheme) {
                 darkColorScheme(
@@ -282,19 +288,23 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    LoxaraHome(
-                        isDarkTheme = isDarkTheme,
-                        onThemeToggle = {
-                            isDarkTheme = it
-                            preferences.edit()
-                                .putBoolean("dark_theme", it)
-                                .apply()
-                        },
-                        notificationTranslationUrl = this@MainActivity.notificationTranslationUrl,
-                        onNotificationHandled = {
-                            this@MainActivity.notificationTranslationUrl = null
-                        }
-                    )
+                    if (showWelcomeSplash) {
+                        LoxaraSplashScreen()
+                    } else {
+                        LoxaraHome(
+                            isDarkTheme = isDarkTheme,
+                            onThemeToggle = {
+                                isDarkTheme = it
+                                preferences.edit()
+                                    .putBoolean("dark_theme", it)
+                                    .apply()
+                            },
+                            notificationTranslationUrl = this@MainActivity.notificationTranslationUrl,
+                            onNotificationHandled = {
+                                this@MainActivity.notificationTranslationUrl = null
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -474,6 +484,33 @@ private fun isSafeLoxaraPage(value: String): Boolean {
 }
 
 
+private data class SubscriptionPlan(
+    val id: String,
+    val title: String,
+    val duration: String,
+    val price: String,
+    val description: String
+)
+
+private val mobileSubscriptionPlans = listOf(
+    SubscriptionPlan("exclusive_week", "LOXARA VIP", "7 أيام", "$2.99", "وصول VIP لمدة أسبوع كامل."),
+    SubscriptionPlan("exclusive_2weeks", "LOXARA VIP", "14 يومًا", "$4.99", "وصول VIP لمدة أسبوعين."),
+    SubscriptionPlan("exclusive", "LOXARA VIP", "30 يومًا", "$7.99", "وصول VIP لمدة شهر كامل."),
+    SubscriptionPlan("gold", "LOXARA GOLD", "30 يومًا", "$9.99", "عضوية GOLD لمدة شهر.")
+)
+
+private fun isSafePayPalApprovalUrl(value: String): Boolean {
+    return try {
+        val uri = Uri.parse(value)
+        uri.scheme == "https" && uri.host?.lowercase() in setOf(
+            "paypal.com", "www.paypal.com",
+            "sandbox.paypal.com", "www.sandbox.paypal.com"
+        )
+    } catch (_: Exception) {
+        false
+    }
+}
+
 private data class MobileAccount(
     val name: String,
     val email: String,
@@ -606,6 +643,9 @@ private fun LoxaraHome(
     }
     var authLoading by remember { mutableStateOf(false) }
     var subscriptionLoading by remember { mutableStateOf(false) }
+    var selectedSubscriptionPlan by remember { mutableStateOf<SubscriptionPlan?>(null) }
+    var subscriptionCheckoutLoading by remember { mutableStateOf(false) }
+    var subscriptionMessage by remember { mutableStateOf<String?>(null) }
     var authMessage by remember { mutableStateOf<String?>(null) }
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
@@ -687,37 +727,39 @@ private fun LoxaraHome(
         }
     }
 
-    fun openSubscriptionPage() {
+    fun startSubscriptionCheckout(plan: SubscriptionPlan) {
         val token = mobileToken
         if (token.isNullOrBlank()) {
-            authMessage = "سجّل الدخول عبر Google أولًا لفتح اشتراكاتك."
+            subscriptionMessage = "سجّل الدخول عبر Google أولًا قبل الدفع."
             return
         }
 
         coroutineScope.launch {
-            subscriptionLoading = true
-            authMessage = null
+            subscriptionCheckoutLoading = true
+            subscriptionMessage = null
             try {
                 val response = mobileApiRequest(
-                    path = "/api/mobile/web-login-ticket",
+                    path = "/api/mobile/subscriptions/create-order",
                     method = "POST",
-                    payload = JSONObject().put("path", "/subscription"),
+                    payload = JSONObject().put("plan_id", plan.id),
                     token = token
                 )
-                val loginUrl = response.optString("login_url")
-                if (!isSafeLoxaraPage(loginUrl)) {
-                    throw IOException("لم يُرجع الخادم رابط اشتراك صالحًا.")
+                val approvalUrl = response.optString("approval_url")
+                if (!isSafePayPalApprovalUrl(approvalUrl)) {
+                    throw IOException(
+                        "لم يُرجع الخادم رابط PayPal صالحًا. يجب تفعيل واجهة الدفع المباشر على الخادم."
+                    )
                 }
-
                 context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(loginUrl))
+                    Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl))
                 )
+                selectedSubscriptionPlan = null
                 menuExpanded = false
             } catch (e: Exception) {
-                authMessage = e.message?.take(180)
-                    ?: "تعذّر فتح صفحة الاشتراكات. حاول مرة أخرى."
+                subscriptionMessage = e.message?.take(220)
+                    ?: "تعذّر إنشاء طلب الدفع. حاول مرة أخرى."
             } finally {
-                subscriptionLoading = false
+                subscriptionCheckoutLoading = false
             }
         }
     }
@@ -1007,12 +1049,6 @@ private fun LoxaraHome(
             }
         }
 
-        AnimatedLoxaraGif(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp)
-        )
-
         Spacer(Modifier.height(16.dp))
 
         val accountType = mobileAccount?.type
@@ -1083,8 +1119,11 @@ private fun LoxaraHome(
 
                     Spacer(Modifier.height(12.dp))
                     Button(
-                        onClick = { openSubscriptionPage() },
-                        enabled = !subscriptionLoading,
+                        onClick = {
+                            subscriptionMessage = null
+                            currentPage = "subscriptions"
+                        },
+                        enabled = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent)
@@ -1097,15 +1136,19 @@ private fun LoxaraHome(
                             )
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(
-                            if (subscriptionLoading) "جارٍ فتح الاشتراكات..." else "الاشتراكات والدفع عبر PayPal",
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("الاشتراكات", fontWeight = FontWeight.Bold)
                     }
                 }
 
                 if (mobileAccount == null) {
                     Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { currentPage = "subscriptions" },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("عرض الاشتراكات")
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = { startGoogleSignIn() },
                         enabled = !authLoading,
@@ -1624,7 +1667,7 @@ private fun LoxaraHome(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "الإصدار 2.0.0",
+            "الإصدار 2.2.0",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
@@ -1654,7 +1697,11 @@ private fun LoxaraHome(
             ) { Text("→ العودة إلى المكتبة") }
             Spacer(Modifier.height(18.dp))
             Text(
-                if (currentPage == "favorites") "ألعابي المفضلة ♥" else "طريقة استخدام LOXARA PRO",
+                when (currentPage) {
+                    "favorites" -> "ألعابي المفضلة ♥"
+                    "subscriptions" -> "اشتراكات LOXARA"
+                    else -> "طريقة استخدام LOXARA PRO"
+                },
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -1662,7 +1709,40 @@ private fun LoxaraHome(
                 textAlign = TextAlign.End
             )
             Spacer(Modifier.height(18.dp))
-            if (currentPage == "favorites") {
+            if (currentPage == "subscriptions") {
+                Text(
+                    "اختر العضوية المناسبة لك. ستبقى عملية اختيار الخطة داخل التطبيق.",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = mutedColor,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.End,
+                    lineHeight = 21.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                mobileSubscriptionPlans.forEach { plan ->
+                    SubscriptionPlanCard(
+                        plan = plan,
+                        accent = accent,
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        mutedColor = mutedColor,
+                        onClick = {
+                            subscriptionMessage = null
+                            selectedSubscriptionPlan = plan
+                        }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                subscriptionMessage?.let { message ->
+                    MessageCard(
+                        text = message,
+                        cardColor = cardColor,
+                        textColor = textColor,
+                        mutedColor = mutedColor
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            } else if (currentPage == "favorites") {
                 val favoriteGames = (libraryGames + games)
                     .distinctBy { it.url }
                     .filter { it.url in favoriteUrls }
@@ -1739,7 +1819,88 @@ private fun LoxaraHome(
             OutlinedButton(
                 onClick = { currentPage = "home" },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("العودة إلى المكتبة") }
+            ) { Text(if (currentPage == "subscriptions") "العودة إلى الرئيسية" else "العودة إلى المكتبة") }
+        }
+    }
+
+    selectedSubscriptionPlan?.let { plan ->
+        Dialog(
+            onDismissRequest = {
+                if (!subscriptionCheckoutLoading) selectedSubscriptionPlan = null
+            }
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = cardColor)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(
+                        "تأكيد الاشتراك",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "${plan.title} • ${plan.duration}",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = textColor,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        plan.description,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = mutedColor,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        plan.price,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.End
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { startSubscriptionCheckout(plan) },
+                        enabled = !subscriptionCheckoutLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        if (subscriptionCheckoutLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (subscriptionCheckoutLoading) "جارٍ تجهيز الدفع..." else "متابعة الدفع عبر PayPal",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { selectedSubscriptionPlan = null },
+                        enabled = !subscriptionCheckoutLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("إلغاء")
+                    }
+                }
+            }
         }
     }
 
@@ -1942,7 +2103,8 @@ private fun LoxaraHome(
                             menuExpanded = false
                         }
                         drawerItem("♛", "الاشتراكات والدفع") {
-                            openSubscriptionPage()
+                            currentPage = "subscriptions"
+                            menuExpanded = false
                         }
                     }
                     drawerItem("ⓘ", "طريقة استخدام التطبيق") {
@@ -2901,6 +3063,86 @@ private fun GameImage(
     )
 }
 
+
+
+@Composable
+private fun LoxaraSplashScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF090A10)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            AnimatedLoxaraGif(
+                modifier = Modifier.fillMaxWidth().height(250.dp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "LOXARA PRO",
+                color = GoldLight,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 3.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("جاري تجهيز مكتبتك...", color = NightMuted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionPlanCard(
+    plan: SubscriptionPlan,
+    accent: Color,
+    cardColor: Color,
+    textColor: Color,
+    mutedColor: Color,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = cardColor)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.Start) {
+                Text(plan.price, color = accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onClick) {
+                    Text("اختيار الاشتراك")
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    plan.title,
+                    color = textColor,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(plan.duration, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    plan.description,
+                    color = mutedColor,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun AnimatedLoxaraGif(modifier: Modifier = Modifier) {
