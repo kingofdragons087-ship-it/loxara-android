@@ -605,6 +605,7 @@ private fun LoxaraHome(
         )
     }
     var authLoading by remember { mutableStateOf(false) }
+    var subscriptionLoading by remember { mutableStateOf(false) }
     var authMessage by remember { mutableStateOf<String?>(null) }
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
@@ -683,6 +684,41 @@ private fun LoxaraHome(
             googleSignInLauncher.launch(client.signInIntent)
         } catch (_: Exception) {
             authMessage = "تعذّر بدء Google Sign-In. تحقق من إعدادات التطبيق."
+        }
+    }
+
+    fun openSubscriptionPage() {
+        val token = mobileToken
+        if (token.isNullOrBlank()) {
+            authMessage = "سجّل الدخول عبر Google أولًا لفتح اشتراكاتك."
+            return
+        }
+
+        coroutineScope.launch {
+            subscriptionLoading = true
+            authMessage = null
+            try {
+                val response = mobileApiRequest(
+                    path = "/api/mobile/web-login-ticket",
+                    method = "POST",
+                    payload = JSONObject().put("path", "/subscription"),
+                    token = token
+                )
+                val loginUrl = response.optString("login_url")
+                if (!isSafeLoxaraPage(loginUrl)) {
+                    throw IOException("لم يُرجع الخادم رابط اشتراك صالحًا.")
+                }
+
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(loginUrl))
+                )
+                menuExpanded = false
+            } catch (e: Exception) {
+                authMessage = e.message?.take(180)
+                    ?: "تعذّر فتح صفحة الاشتراكات. حاول مرة أخرى."
+            } finally {
+                subscriptionLoading = false
+            }
         }
     }
 
@@ -1042,6 +1078,28 @@ private fun LoxaraHome(
                             fontSize = 12.sp,
                             color = mutedColor,
                             textAlign = TextAlign.End
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { openSubscriptionPage() },
+                        enabled = !subscriptionLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        if (subscriptionLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (subscriptionLoading) "جارٍ فتح الاشتراكات..." else "الاشتراكات والدفع عبر PayPal",
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -1882,6 +1940,9 @@ private fun LoxaraHome(
                         drawerItem("♥", "ألعابي المفضلة") {
                             currentPage = "favorites"
                             menuExpanded = false
+                        }
+                        drawerItem("♛", "الاشتراكات والدفع") {
+                            openSubscriptionPage()
                         }
                     }
                     drawerItem("ⓘ", "طريقة استخدام التطبيق") {
