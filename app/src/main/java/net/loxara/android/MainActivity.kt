@@ -502,10 +502,10 @@ private val mobileSubscriptionPlans = listOf(
 private fun isSafePayPalApprovalUrl(value: String): Boolean {
     return try {
         val uri = Uri.parse(value)
-        uri.scheme == "https" && uri.host?.lowercase() in setOf(
-            "paypal.com", "www.paypal.com",
-            "sandbox.paypal.com", "www.sandbox.paypal.com"
-        )
+        uri.scheme == "https" &&
+            uri.host?.lowercase() == "www.paypal.com" &&
+            uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443)
     } catch (_: Exception) {
         false
     }
