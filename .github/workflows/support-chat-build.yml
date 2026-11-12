@@ -1,8 +1,8 @@
-name: Build and publish LOXARA PRO 2.3.0 Beta
+name: Build and publish LOXARA PRO 2.4.0 Beta
 
 on:
   push:
-    branches: [feature/support-chat-2.3.0]
+    branches: [feature/support-chat-2.4.0]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -41,8 +41,8 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.3.0-beta.1
-          name: LOXARA PRO 2.3.0 Beta 1
+          tag_name: v2.4.0-beta.1
+          name: LOXARA PRO 2.4.0 Beta 1
           body: |
             اختبار تجريبي لتحديث محادثة الدعم وإشعارات ردود فريق LOXARA.
             هذا إصدار تجريبي وليس إصداراً مستقراً.
