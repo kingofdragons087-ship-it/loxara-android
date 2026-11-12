@@ -3,6 +3,8 @@ name: Validate LOXARA PRO Support Chat
 on:
   push:
     branches: [feature/support-chat-2.3.0]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
