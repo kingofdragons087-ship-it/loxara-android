@@ -196,12 +196,14 @@ private suspend fun fetchUpcomingAnnouncements(): Pair<List<UpcomingAnnouncement
 
 class MainActivity : ComponentActivity() {
     private var notificationTranslationUrl by mutableStateOf<String?>(null)
+    private var openSupportNotification by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         notificationTranslationUrl =
             intent.getStringExtra("url")?.takeIf { isSafeLoxaraPage(it) }
+        openSupportNotification = intent.action == "OPEN_SUPPORT"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,6 +211,7 @@ class MainActivity : ComponentActivity() {
 
         notificationTranslationUrl =
             intent?.getStringExtra("url")?.takeIf { isSafeLoxaraPage(it) }
+        openSupportNotification = intent?.action == "OPEN_SUPPORT"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -218,8 +221,15 @@ class MainActivity : ComponentActivity() {
             ).apply {
                 description = "إشعارات التعريبات الجديدة"
             }
+            val supportChannel = NotificationChannel(
+                "loxara_support",
+                "ردود دعم LOXARA",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات ردود فريق دعم LOXARA"
+            }
             getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
+                .createNotificationChannels(listOf(channel, supportChannel))
         }
 
         FirebaseMessaging.getInstance().subscribeToTopic("loxara_updates")
@@ -302,6 +312,10 @@ class MainActivity : ComponentActivity() {
                             notificationTranslationUrl = this@MainActivity.notificationTranslationUrl,
                             onNotificationHandled = {
                                 this@MainActivity.notificationTranslationUrl = null
+                            },
+                            openSupportNotification = this@MainActivity.openSupportNotification,
+                            onSupportNotificationHandled = {
+                                this@MainActivity.openSupportNotification = false
                             }
                         )
                     }
@@ -323,7 +337,7 @@ private suspend fun searchLoxaraGames(query: String): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.3.0")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -389,7 +403,7 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.3.0")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -543,7 +557,7 @@ private suspend fun mobileApiRequest(
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.3.0")
             if (payload != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -591,7 +605,9 @@ private fun LoxaraHome(
     isDarkTheme: Boolean,
     onThemeToggle: (Boolean) -> Unit,
     notificationTranslationUrl: String?,
-    onNotificationHandled: () -> Unit
+    onNotificationHandled: () -> Unit,
+    openSupportNotification: Boolean,
+    onSupportNotificationHandled: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var selectedPlatform by remember { mutableStateOf("الكل") }
@@ -622,7 +638,14 @@ private fun LoxaraHome(
     val swipeEdgeWidth = with(swipeDensity) { 36.dp.toPx() }
     val swipeThreshold = with(swipeDensity) { 85.dp.toPx() }
 
-    var currentPage by remember { mutableStateOf("home") }
+    var currentPage by remember { mutableStateOf(if (openSupportNotification) "support" else "home") }
+
+    LaunchedEffect(openSupportNotification) {
+        if (openSupportNotification) {
+            currentPage = "support"
+            onSupportNotificationHandled()
+        }
+    }
 
     val context = LocalContext.current
     val preferences = remember(context) {
@@ -647,6 +670,26 @@ private fun LoxaraHome(
     var subscriptionCheckoutLoading by remember { mutableStateOf(false) }
     var subscriptionMessage by remember { mutableStateOf<String?>(null) }
     var authMessage by remember { mutableStateOf<String?>(null) }
+
+    fun registerFcmToken(authToken: String) {
+        if (authToken.isBlank()) return
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
+            if (fcmToken.isNullOrBlank()) return@addOnSuccessListener
+            coroutineScope.launch {
+                try {
+                    mobileApiRequest(
+                        path = "/api/mobile/device-token",
+                        method = "POST",
+                        payload = JSONObject().put("token", fcmToken).put("platform", "android"),
+                        token = authToken
+                    )
+                    preferences.edit().remove("pending_fcm_token").apply()
+                } catch (_: Exception) {
+                    preferences.edit().putString("pending_fcm_token", fcmToken).apply()
+                }
+            }
+        }
+    }
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -695,6 +738,7 @@ private fun LoxaraHome(
 
                             mobileToken = token
                             mobileAccount = account
+                            registerFcmToken(token)
                             authMessage = "تم تسجيل الدخول بنجاح."
                         } catch (e: Exception) {
                             authMessage = e.message?.take(180)
@@ -807,6 +851,7 @@ private fun LoxaraHome(
                     .putString("mobile_account_json", accountJson.toString())
                     .apply()
                 mobileAccount = account
+                registerFcmToken(savedToken)
             } catch (_: Exception) {
                 // نبقي بيانات الحساب المحفوظة عند انقطاع الإنترنت.
             }
@@ -1667,7 +1712,7 @@ private fun LoxaraHome(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "الإصدار 2.2.0",
+            "الإصدار 2.3.0",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
@@ -1683,6 +1728,11 @@ private fun LoxaraHome(
         )
         Spacer(Modifier.height(12.dp))
     }
+    } else if (currentPage == "support") {
+        SupportChatScreen(
+            token = mobileToken,
+            onBack = { currentPage = "home" }
+        )
     } else {
         Column(
             modifier = Modifier
@@ -2104,6 +2154,10 @@ private fun LoxaraHome(
                         }
                         drawerItem("♛", "الاشتراكات والدفع") {
                             currentPage = "subscriptions"
+                            menuExpanded = false
+                        }
+                        drawerItem("✉", "الدعم والمساعدة") {
+                            currentPage = "support"
                             menuExpanded = false
                         }
                     }
