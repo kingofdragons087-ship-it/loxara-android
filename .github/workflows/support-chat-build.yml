@@ -1,4 +1,4 @@
-name: Validate LOXARA PRO Support Chat
+name: Build and publish LOXARA PRO 2.3.0 Beta
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug:
@@ -37,9 +37,16 @@ jobs:
           gradle-version: '8.9'
       - name: Compile debug APK
         run: gradle --no-daemon assembleDebug
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - name: Publish beta GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
         with:
-          name: LOXARA-PRO-SUPPORT-2.3.0-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          tag_name: v2.3.0-beta.1
+          name: LOXARA PRO 2.3.0 Beta 1
+          body: |
+            اختبار تجريبي لتحديث محادثة الدعم وإشعارات ردود فريق LOXARA.
+            هذا إصدار تجريبي وليس إصداراً مستقراً.
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: app/build/outputs/apk/debug/app-debug.apk
