@@ -25,8 +25,8 @@ class LoxaraMessagingService : FirebaseMessagingService() {
     private fun showSupportReply(message: RemoteMessage) {
         val conversationId = message.data["conversation_id"]
             ?.toIntOrNull() ?: return
-        val title = message.notification?.title ?: "LOXARA DEVELOPER"
-        val body = message.notification?.body
+        val title = message.data["title"] ?: "LOXARA DEVELOPER"
+        val body = message.data["body"]
             ?: "لديك رد جديد من فريق LOXARA"
         val openIntent = Intent(this, MainActivity::class.java).apply {
             action = "OPEN_SUPPORT"
