@@ -671,6 +671,26 @@ private fun LoxaraHome(
     var subscriptionMessage by remember { mutableStateOf<String?>(null) }
     var authMessage by remember { mutableStateOf<String?>(null) }
 
+    fun registerFcmToken(authToken: String) {
+        if (authToken.isBlank()) return
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
+            if (fcmToken.isNullOrBlank()) return@addOnSuccessListener
+            coroutineScope.launch {
+                try {
+                    mobileApiRequest(
+                        path = "/api/mobile/device-token",
+                        method = "POST",
+                        payload = JSONObject().put("token", fcmToken).put("platform", "android"),
+                        token = authToken
+                    )
+                    preferences.edit().remove("pending_fcm_token").apply()
+                } catch (_: Exception) {
+                    preferences.edit().putString("pending_fcm_token", fcmToken).apply()
+                }
+            }
+        }
+    }
+
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -718,6 +738,7 @@ private fun LoxaraHome(
 
                             mobileToken = token
                             mobileAccount = account
+                            registerFcmToken(token)
                             authMessage = "تم تسجيل الدخول بنجاح."
                         } catch (e: Exception) {
                             authMessage = e.message?.take(180)
@@ -830,6 +851,7 @@ private fun LoxaraHome(
                     .putString("mobile_account_json", accountJson.toString())
                     .apply()
                 mobileAccount = account
+                registerFcmToken(savedToken)
             } catch (_: Exception) {
                 // نبقي بيانات الحساب المحفوظة عند انقطاع الإنترنت.
             }
