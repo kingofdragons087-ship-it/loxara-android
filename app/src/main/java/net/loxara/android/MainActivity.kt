@@ -196,12 +196,14 @@ private suspend fun fetchUpcomingAnnouncements(): Pair<List<UpcomingAnnouncement
 
 class MainActivity : ComponentActivity() {
     private var notificationTranslationUrl by mutableStateOf<String?>(null)
+    private var openSupportNotification by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         notificationTranslationUrl =
             intent.getStringExtra("url")?.takeIf { isSafeLoxaraPage(it) }
+        openSupportNotification = intent.action == "OPEN_SUPPORT"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,6 +211,7 @@ class MainActivity : ComponentActivity() {
 
         notificationTranslationUrl =
             intent?.getStringExtra("url")?.takeIf { isSafeLoxaraPage(it) }
+        openSupportNotification = intent?.action == "OPEN_SUPPORT"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -218,8 +221,15 @@ class MainActivity : ComponentActivity() {
             ).apply {
                 description = "إشعارات التعريبات الجديدة"
             }
+            val supportChannel = NotificationChannel(
+                "loxara_support",
+                "ردود دعم LOXARA",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعارات ردود فريق دعم LOXARA"
+            }
             getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
+                .createNotificationChannels(listOf(channel, supportChannel))
         }
 
         FirebaseMessaging.getInstance().subscribeToTopic("loxara_updates")
@@ -302,6 +312,10 @@ class MainActivity : ComponentActivity() {
                             notificationTranslationUrl = this@MainActivity.notificationTranslationUrl,
                             onNotificationHandled = {
                                 this@MainActivity.notificationTranslationUrl = null
+                            },
+                            openSupportNotification = this@MainActivity.openSupportNotification,
+                            onSupportNotificationHandled = {
+                                this@MainActivity.openSupportNotification = false
                             }
                         )
                     }
@@ -591,7 +605,9 @@ private fun LoxaraHome(
     isDarkTheme: Boolean,
     onThemeToggle: (Boolean) -> Unit,
     notificationTranslationUrl: String?,
-    onNotificationHandled: () -> Unit
+    onNotificationHandled: () -> Unit,
+    openSupportNotification: Boolean,
+    onSupportNotificationHandled: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var selectedPlatform by remember { mutableStateOf("الكل") }
@@ -622,7 +638,14 @@ private fun LoxaraHome(
     val swipeEdgeWidth = with(swipeDensity) { 36.dp.toPx() }
     val swipeThreshold = with(swipeDensity) { 85.dp.toPx() }
 
-    var currentPage by remember { mutableStateOf("home") }
+    var currentPage by remember { mutableStateOf(if (openSupportNotification) "support" else "home") }
+
+    LaunchedEffect(openSupportNotification) {
+        if (openSupportNotification) {
+            currentPage = "support"
+            onSupportNotificationHandled()
+        }
+    }
 
     val context = LocalContext.current
     val preferences = remember(context) {
