@@ -134,13 +134,17 @@ internal fun SupportChatScreen(token: String?, onBack: () -> Unit) {
             while (true) {
                 delay(5000)
                 val after = messages.lastOrNull()?.id ?: first.optInt("latest_id")
-                val update = supportGet("/api/mobile/support/messages?after=" + after, token)
-                val array = update.optJSONArray("messages")
-                if (array != null && array.length() > 0) {
-                    val incoming = buildList { for (i in 0 until array.length()) array.optJSONObject(i)?.let { add(parseSupportMessage(it)) } }
-                    messages = (messages + incoming).distinctBy { it.id }.sortedBy { it.id }.takeLast(100)
+                try {
+                    val update = supportGet("/api/mobile/support/messages?after=" + after, token)
+                    val array = update.optJSONArray("messages")
+                    if (array != null && array.length() > 0) {
+                        val incoming = buildList { for (i in 0 until array.length()) array.optJSONObject(i)?.let { add(parseSupportMessage(it)) } }
+                        messages = (messages + incoming).distinctBy { it.id }.sortedBy { it.id }.takeLast(100)
+                    }
+                    error = null
+                } catch (pollError: Exception) {
+                    error = pollError.message ?: "تعذّر تحديث المحادثة."
                 }
-                error = null
             }
         } catch (e: Exception) {
             loading = false
