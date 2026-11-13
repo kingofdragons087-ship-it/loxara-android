@@ -1,10 +1,12 @@
 package net.loxara.android
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +34,46 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private data class SupportAttachmentUi(val id: Int, val url: String)
+
+private fun readSupportImageDimensions(context: Context, uri: Uri): Pair<Int, Int>? {
+    return try {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        if (options.outWidth > 0 && options.outHeight > 0) options.outWidth to options.outHeight else null
+    } catch (_: Exception) { null }
+}
+
+@Composable
+private fun SupportImageThumbnail(context: Context, uri: Uri, onRemove: () -> Unit) {
+    var dimensions by remember(uri) { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(uri) {
+        dimensions = withContext(Dispatchers.IO) { readSupportImageDimensions(context, uri) }
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onRemove) { Text("إزالة الصورة") }
+            Text("معاينة الصورة", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().heightIn(max = 220.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val ratio = dimensions?.let { it.first.toFloat() / it.second.toFloat() } ?: (16f / 9f)
+            val safeHeight = maxHeight.coerceAtLeast(1.dp)
+            val displayWidth = if (maxWidth / ratio <= safeHeight) maxWidth else safeHeight * ratio
+            val displayHeight = displayWidth / ratio
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(uri).crossfade(true).build(),
+                contentDescription = "معاينة الصورة قبل الإرسال",
+                modifier = Modifier.size(displayWidth, displayHeight).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentScale = ContentScale.Fit
+            )
+        }
+        dimensions?.let { (width, height) ->
+            Text("${width} × ${height}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+    }
+}
 private data class SupportMessageUi(val id: Int, val message: String, val sender: String, val createdAt: String, val attachments: List<SupportAttachmentUi>)
 
 private suspend fun supportGet(path: String, token: String): JSONObject = withContext(Dispatchers.IO) {
@@ -187,7 +230,8 @@ internal fun SupportChatScreen(token: String?, onBack: () -> Unit) {
                                     AsyncImage(
                                         model = ImageRequest.Builder(context).data(attachment.url).addHeader("Authorization", "Bearer " + token).crossfade(true).build(),
                                         contentDescription = "صورة مرفقة",
-                                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp))
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)),
+                                        contentScale = ContentScale.Fit
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -200,7 +244,11 @@ internal fun SupportChatScreen(token: String?, onBack: () -> Unit) {
         }
         error?.let { Text(it, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.End, fontSize = 12.sp) }
         info?.let { Text(it, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.End, fontSize = 12.sp) }
-        selectedImage?.let { Text("تم اختيار صورة — " + (context.contentResolver.getType(it) ?: "image").substringAfter("/"), color = MaterialTheme.colorScheme.primary) }
+        selectedImage?.let { uri ->
+            Spacer(Modifier.height(8.dp))
+            SupportImageThumbnail(context, uri) { selectedImage = null }
+            Spacer(Modifier.height(8.dp))
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !sending && token != null) { Text("صورة") }
             OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("اكتب رسالتك...") }, maxLines = 4)
