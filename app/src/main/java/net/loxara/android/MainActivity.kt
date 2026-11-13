@@ -1712,7 +1712,7 @@ private fun LoxaraHome(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "الإصدار 2.3.0",
+            "الإصدار 2.4.0 Beta 1",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
