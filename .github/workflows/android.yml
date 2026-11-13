@@ -2,7 +2,7 @@ name: Build LOXARA Android
 
 on:
   push:
-    branches: [main, feature/support-chat-2.3.0]
+    branches: [main, feature/support-chat-2.3.0, feature/support-image-thumbnails-2.4.0-beta1]
   workflow_dispatch:
 
 permissions:
@@ -91,16 +91,16 @@ jobs:
           test -s "$APK"
           sha256sum "$APK" > app-release.apk.sha256
 
-          if gh release view v2.3.0 >/dev/null 2>&1; then
-            gh release upload v2.3.0 "$APK" app-release.apk.sha256 --clobber
+          if gh release view v2.4.0-beta.1 >/dev/null 2>&1; then
+            gh release upload v2.4.0-beta.1 "$APK" app-release.apk.sha256 --clobber
           else
-            gh release create v2.3.0 "$APK" app-release.apk.sha256 \
+            gh release create v2.4.0-beta.1 "$APK" app-release.apk.sha256 \
               --target "$GITHUB_SHA" \
-              --title "LOXARA PRO 2.3.0" \
-              --notes "LOXARA PRO Android 2.2.0
+              --title "LOXARA PRO 2.4.0 Beta 1" \
+              --notes "LOXARA PRO Android 2.4.0 Beta 1
 
-          - Added private in-app support chat.
-          - Added text messages and protected image attachments.
+          - Added private in-app support chat with image thumbnails before sending.
+          - Added protected image attachments with original aspect ratio preserved in previews.
           - Added automatic message refresh every five seconds.
           - Existing account, library, and subscription features remain unchanged.
 
