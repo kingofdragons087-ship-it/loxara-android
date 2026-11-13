@@ -49,28 +49,30 @@ private fun SupportImageThumbnail(context: Context, uri: Uri, onRemove: () -> Un
     LaunchedEffect(uri) {
         dimensions = withContext(Dispatchers.IO) { readSupportImageDimensions(context, uri) }
     }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onRemove) { Text("إزالة الصورة") }
-            Text("معاينة الصورة", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().heightIn(max = 220.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            val ratio = dimensions?.let { it.first.toFloat() / it.second.toFloat() } ?: (16f / 9f)
-            val safeHeight = maxHeight.coerceAtLeast(1.dp)
-            val displayWidth = if (maxWidth / ratio <= safeHeight) maxWidth else safeHeight * ratio
-            val displayHeight = displayWidth / ratio
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(uri).crossfade(true).build(),
-                contentDescription = "معاينة الصورة قبل الإرسال",
-                modifier = Modifier.size(displayWidth, displayHeight).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-                contentScale = ContentScale.Fit
-            )
-        }
-        dimensions?.let { (width, height) ->
-            Text("${width} × ${height}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            model = ImageRequest.Builder(context).data(uri).crossfade(true).build(),
+            contentDescription = "معاينة الصورة قبل الإرسال",
+            modifier = Modifier.size(92.dp, 68.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentScale = ContentScale.Fit
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text("معاينة الصورة", color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            dimensions?.let { (width, height) ->
+                Text("${width} × ${height}", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp)
+            }
+            TextButton(onClick = onRemove, contentPadding = PaddingValues(0.dp)) {
+                Text("إزالة الصورة", fontSize = 12.sp)
+            }
         }
     }
 }
