@@ -113,5 +113,5 @@ jobs:
 
           LOXARA Android 2.4.1 release.
 
-Install the signed APK on your Android device. Upload the AAB to Google Play Console."
+          Install the signed APK on your Android device. Upload the AAB to Google Play Console."
           fi
