@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: loxara-android-release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,6 +19,30 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Calculate next app version
+        id: app_version
+        run: |
+          git fetch --tags --force
+          LAST_TAG="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
+          CURRENT="${LAST_TAG#v}"
+          if ! [[ "$CURRENT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            CURRENT="2.4.1"
+          
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+          if [ "$PATCH" -lt 9 ]; then
+            PATCH=$((PATCH + 1))
+          else
+            MINOR=$((MINOR + 1))
+            PATCH=0
+          fi
+          VERSION="$MAJOR.$MINOR.$PATCH"
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "LOXARA_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "LOXARA_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "Next LOXARA version: $VERSION (code $VERSION_CODE)"
 
       - name: Restore Firebase configuration
         env:
@@ -58,6 +86,8 @@ jobs:
           LOXARA_RELEASE_STORE_PASSWORD: ${{ secrets.LOXARA_RELEASE_STORE_PASSWORD }}
           LOXARA_RELEASE_KEY_ALIAS: ${{ secrets.LOXARA_RELEASE_KEY_ALIAS }}
           LOXARA_RELEASE_KEY_PASSWORD: ${{ secrets.LOXARA_RELEASE_KEY_PASSWORD }}
+          LOXARA_VERSION_NAME: ${{ steps.app_version.outputs.version }}
+          LOXARA_VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
         run: |
           test -s "$LOXARA_RELEASE_KEYSTORE" || { echo "Missing release keystore"; exit 1; }
           test -n "$LOXARA_RELEASE_STORE_PASSWORD" || { echo "Missing keystore password"; exit 1; }
@@ -93,6 +123,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION="${{ steps.app_version.outputs.version }}"
+          TAG="v$VERSION"
           APK="app/build/outputs/apk/release/app-release.apk"
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK"
@@ -100,13 +132,10 @@ jobs:
           sha256sum "$APK" > app-release.apk.sha256
           sha256sum "$AAB" > app-release.aab.sha256
 
-          if gh release view v2.4.1 >/dev/null 2>&1; then
-            gh release upload v2.4.1 "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 --clobber
-          else
-            gh release create v2.4.1 "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 \
+          gh release create "$TAG" "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 \
               --target "$GITHUB_SHA" \
-              --title "LOXARA Android 2.4.1" \
-              --notes "LOXARA Android 2.4.1
+              --title "LOXARA Android $VERSION" \
+              --notes "LOXARA Android $VERSION
 
           - Removed in-app subscription and PayPal purchase flows.
           - Builds signed APK and Android App Bundle (AAB).
