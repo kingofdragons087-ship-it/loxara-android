@@ -1709,40 +1709,7 @@ private fun LoxaraHome(
                 textAlign = TextAlign.End
             )
             Spacer(Modifier.height(18.dp))
-            if (currentPage == "subscriptions") {
-                Text(
-                    "اختر العضوية المناسبة لك. ستبقى عملية اختيار الخطة داخل التطبيق.",
-                    modifier = Modifier.fillMaxWidth(),
-                    color = mutedColor,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.End,
-                    lineHeight = 21.sp
-                )
-                Spacer(Modifier.height(14.dp))
-                mobileSubscriptionPlans.forEach { plan ->
-                    SubscriptionPlanCard(
-                        plan = plan,
-                        accent = accent,
-                        cardColor = cardColor,
-                        textColor = textColor,
-                        mutedColor = mutedColor,
-                        onClick = {
-                            subscriptionMessage = null
-                            selectedSubscriptionPlan = plan
-                        }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-                subscriptionMessage?.let { message ->
-                    MessageCard(
-                        text = message,
-                        cardColor = cardColor,
-                        textColor = textColor,
-                        mutedColor = mutedColor
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
-            } else if (currentPage == "favorites") {
+            if (currentPage == "favorites") {
                 val favoriteGames = (libraryGames + games)
                     .distinctBy { it.url }
                     .filter { it.url in favoriteUrls }
@@ -1820,87 +1787,6 @@ private fun LoxaraHome(
                 onClick = { currentPage = "home" },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (currentPage == "subscriptions") "العودة إلى الرئيسية" else "العودة إلى المكتبة") }
-        }
-    }
-
-    selectedSubscriptionPlan?.let { plan ->
-        Dialog(
-            onDismissRequest = {
-                if (!subscriptionCheckoutLoading) selectedSubscriptionPlan = null
-            }
-        ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = cardColor)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(20.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        "تأكيد الاشتراك",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = accent,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.End
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        "${plan.title} • ${plan.duration}",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = textColor,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        plan.description,
-                        modifier = Modifier.fillMaxWidth(),
-                        color = mutedColor,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.End
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        plan.price,
-                        modifier = Modifier.fillMaxWidth(),
-                        color = accent,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.End
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = { startSubscriptionCheckout(plan) },
-                        enabled = !subscriptionCheckoutLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent)
-                    ) {
-                        if (subscriptionCheckoutLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            if (subscriptionCheckoutLoading) "جارٍ تجهيز الدفع..." else "متابعة الدفع عبر PayPal",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { selectedSubscriptionPlan = null },
-                        enabled = !subscriptionCheckoutLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("إلغاء")
-                    }
-                }
-            }
         }
     }
 
@@ -2100,10 +1986,6 @@ private fun LoxaraHome(
                     if (mobileAccount != null) {
                         drawerItem("♥", "ألعابي المفضلة") {
                             currentPage = "favorites"
-                            menuExpanded = false
-                        }
-                        drawerItem("♛", "الاشتراكات والدفع") {
-                            currentPage = "subscriptions"
                             menuExpanded = false
                         }
                     }
