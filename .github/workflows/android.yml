@@ -63,15 +63,21 @@ jobs:
           test -n "$LOXARA_RELEASE_STORE_PASSWORD" || { echo "Missing keystore password"; exit 1; }
           test -n "$LOXARA_RELEASE_KEY_ALIAS" || { echo "Missing key alias"; exit 1; }
           test -n "$LOXARA_RELEASE_KEY_PASSWORD" || { echo "Missing private key password"; exit 1; }
-          gradle --no-daemon assembleRelease
+          gradle --no-daemon assembleRelease bundleRelease
 
       - name: Show Release APK Signing SHA-1
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
 
           if [ ! -f "$APK" ]; then
             echo "ERROR: APK file not found: $APK"
+            exit 1
+          fi
+
+          if [ ! -s "$AAB" ]; then
+            echo "ERROR: AAB file not found: $AAB"
             exit 1
           fi
 
