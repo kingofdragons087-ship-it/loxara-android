@@ -1710,52 +1710,6 @@ private fun LoxaraHome(
                         Spacer(Modifier.height(12.dp))
                     }
                 }
-            } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = cardColor)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            "معلومات LOXARA",
-                            modifier = Modifier.fillMaxWidth(),
-                            color = textColor,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.End
-                        )
-
-                        Spacer(Modifier.height(14.dp))
-
-                        LoxaraProVideoPlayer()
-
-                        Spacer(Modifier.height(16.dp))
-
-                        Text(
-                            "شاهد الشرح لتتعرف على طريقة استخدام التطبيق واستكشاف مكتبة الألعاب والتعريبات.",
-                            modifier = Modifier.fillMaxWidth(),
-                            color = mutedColor,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.End,
-                            lineHeight = 24.sp
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Text(
-                            "يمكنك البحث عن الألعاب، وتصفح المكتبة، وفتح صفحات الألعاب من المتصفح، وحفظ الألعاب التي تفضلها باستخدام رمز القلب.",
-                            modifier = Modifier.fillMaxWidth(),
-                            color = textColor,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.End,
-                            lineHeight = 24.sp
-                        )
-                    }
-                }
             }
             Spacer(Modifier.height(18.dp))
             OutlinedButton(
@@ -1964,11 +1918,6 @@ private fun LoxaraHome(
                             menuExpanded = false
                         }
                     }
-                    drawerItem("ⓘ", "طريقة استخدام التطبيق") {
-                        currentPage = "tutorial"
-                        menuExpanded = false
-                    }
-
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
