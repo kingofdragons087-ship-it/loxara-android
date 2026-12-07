@@ -1040,7 +1040,7 @@ private fun LoxaraHome(
                         color = accent
                     )
                     Text(
-                        text = "PRO  •  GAMING LIBRARY",
+                        text = "GAMING LIBRARY",
                         fontSize = 10.sp,
                         letterSpacing = 2.sp,
                         color = mutedColor
@@ -1056,20 +1056,20 @@ private fun LoxaraHome(
             "owner" -> "أهلًا بك يا سيدي!"
             "vip", "exclusive" -> "مبروك يا معلم!"
             else -> if (mobileAccount != null) {
-                "أهلًا بك في LOXARA PRO"
+                "أهلًا بك في LOXARA"
             } else {
-                "مرحبًا بك في LOXARA PRO"
+                "مرحبًا بك في LOXARA"
             }
         }
         val welcomeBody = when (accountType) {
             "owner" ->
-                "تطبيق LOXARA PRO تحت أمرك، وأنا معك دائمًا في مساعدتك. مع خالص تحياتي، مساعدك البصري."
+                "تطبيق LOXARA تحت أمرك."
             "vip", "exclusive" ->
                 "أنت مصرح لك بالوصول إلى VIP. استمتع بمزايا اشتراكك."
             else -> if (mobileAccount != null) {
                 "حسابك مجاني. استمتع بمكتبة الألعاب والتعريبات المتاحة لك."
             } else {
-                "سجّل الدخول لحفظ جلستك والوصول إلى حالة حسابك واشتراكك."
+                "سجّل الدخول إلى حسابك لحفظ جلستك ومزامنة بياناتك."
             }
         }
 
@@ -1117,50 +1117,26 @@ private fun LoxaraHome(
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            subscriptionMessage = null
-                            currentPage = "subscriptions"
-                        },
-                        enabled = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent)
-                    ) {
-                        if (subscriptionLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text("الاشتراكات", fontWeight = FontWeight.Bold)
-                    }
+
                 }
 
                 if (mobileAccount == null) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     OutlinedButton(
-                        onClick = { currentPage = "subscriptions" },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("عرض الاشتراكات")
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Button(
                         onClick = { startGoogleSignIn() },
                         enabled = !authLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(50.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = accent
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, accent)
                     ) {
                         if (authLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White
+                                color = accent
                             )
                             Spacer(Modifier.width(8.dp))
                         }
@@ -1699,8 +1675,7 @@ private fun LoxaraHome(
             Text(
                 when (currentPage) {
                     "favorites" -> "ألعابي المفضلة ♥"
-                    "subscriptions" -> "اشتراكات LOXARA"
-                    else -> "طريقة استخدام LOXARA PRO"
+                    else -> "ألعابي المفضلة ♥"
                 },
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 24.sp,
@@ -1746,7 +1721,7 @@ private fun LoxaraHome(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            "دليل استخدام LOXARA PRO",
+                            "معلومات LOXARA",
                             modifier = Modifier.fillMaxWidth(),
                             color = textColor,
                             fontSize = 19.sp,
@@ -1848,7 +1823,7 @@ private fun LoxaraHome(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                "LOXARA PRO",
+                                "LOXARA",
                                 color = Gold,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Black
@@ -2962,7 +2937,7 @@ private fun LoxaraSplashScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "LOXARA PRO",
+                "LOXARA",
                 color = GoldLight,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Black,
