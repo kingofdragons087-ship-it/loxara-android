@@ -100,16 +100,18 @@ jobs:
           sha256sum "$APK" > app-release.apk.sha256
           sha256sum "$AAB" > app-release.aab.sha256
 
-          if gh release view v2.2.0 >/dev/null 2>&1; then
-            gh release upload v2.2.0 "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 --clobber
+          if gh release view v2.4.1 >/dev/null 2>&1; then
+            gh release upload v2.4.1 "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 --clobber
           else
-            gh release create v2.2.0 "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 \
+            gh release create v2.4.1 "$APK" "$AAB" app-release.apk.sha256 app-release.aab.sha256 \
               --target "$GITHUB_SHA" \
-              --title "LOXARA Android 2.2.1" \
-              --notes "LOXARA Android 2.2.1
+              --title "LOXARA Android 2.4.1" \
+              --notes "LOXARA Android 2.4.1
 
           - Removed in-app subscription and PayPal purchase flows.
           - Builds signed APK and Android App Bundle (AAB).
 
-          Install the signed APK on your Android device. The AAB is for Google Play submission."
+          LOXARA Android 2.4.1 release.
+
+Install the signed APK on your Android device. Upload the AAB to Google Play Console."
           fi
