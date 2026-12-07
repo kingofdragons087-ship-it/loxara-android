@@ -139,8 +139,6 @@ jobs:
 
           - Removed in-app subscription and PayPal purchase flows.
           - Builds signed APK and Android App Bundle (AAB).
-
-          LOXARA Android 2.4.1 release.
+          - Version numbers increment automatically: 2.4.2 through 2.4.9, then 2.5.0.
 
           Install the signed APK on your Android device. Upload the AAB to Google Play Console."
-          fi
