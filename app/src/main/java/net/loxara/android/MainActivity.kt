@@ -120,7 +120,6 @@ private val Purple = Color(0xFF8B6BD6)
 
 private const val SEARCH_ENDPOINT = "https://www.loxara.net/game-search?q="
 private const val LIBRARY_ENDPOINT = "https://www.loxara.net/game-library"
-private const val VVIP_PRICING_ENDPOINT = "https://www.loxara.net/private-translation-requests/pricing"
 
 private data class LoxaraGame(
     val title: String,
@@ -131,8 +130,6 @@ private data class LoxaraGame(
     val platform: String = "PC",
     val gameStore: String = "",
     val gameStore2: String = "",
-    val price: Double? = null,
-    val currency: String = "USD"
 )
 
 private data class SearchResponse(
@@ -426,10 +423,6 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                             platform = item.optString("platform", "PC").trim(),
                             gameStore = item.optString("game_store", "").trim().takeUnless { it.equals("null", true) }.orEmpty(),
                             gameStore2 = item.optString("game_store_2", "").trim().takeUnless { it.equals("null", true) }.orEmpty(),
-                            price = item.optDouble("price", Double.NaN)
-                                .takeIf { it.isFinite() && it >= 0.0 },
-                            currency = item.optString("currency", "USD").trim()
-                                .ifBlank { "USD" }
                         )
                     )
                 }
@@ -464,9 +457,12 @@ private fun normalizedStore(value: String): String {
     }
 }
 
-private fun isVvipGame(type: String): Boolean {
-    return type.trim().contains("vvip", ignoreCase = true)
+private fun isVipGame(type: String): Boolean {
+    return type.trim().contains("vip", ignoreCase = true)
 }
+
+private fun displayGameType(type: String): String =
+    type.replace("VVIP", "VIP", ignoreCase = true)
 
 private fun isFreeGame(type: String): Boolean {
     val normalized = type.trim().lowercase()
@@ -483,33 +479,6 @@ private fun isSafeLoxaraPage(value: String): Boolean {
     }
 }
 
-
-private data class SubscriptionPlan(
-    val id: String,
-    val title: String,
-    val duration: String,
-    val price: String,
-    val description: String
-)
-
-private val mobileSubscriptionPlans = listOf(
-    SubscriptionPlan("exclusive_week", "LOXARA VIP", "7 أيام", "$2.99", "وصول VIP لمدة أسبوع كامل."),
-    SubscriptionPlan("exclusive_2weeks", "LOXARA VIP", "14 يومًا", "$4.99", "وصول VIP لمدة أسبوعين."),
-    SubscriptionPlan("exclusive", "LOXARA VIP", "30 يومًا", "$7.99", "وصول VIP لمدة شهر كامل."),
-    SubscriptionPlan("gold", "LOXARA GOLD", "30 يومًا", "$9.99", "عضوية GOLD لمدة شهر.")
-)
-
-private fun isSafePayPalApprovalUrl(value: String): Boolean {
-    return try {
-        val uri = Uri.parse(value)
-        uri.scheme == "https" &&
-            uri.host?.lowercase() == "www.paypal.com" &&
-            uri.userInfo == null &&
-            (uri.port == -1 || uri.port == 443)
-    } catch (_: Exception) {
-        false
-    }
-}
 
 private data class MobileAccount(
     val name: String,
@@ -642,10 +611,6 @@ private fun LoxaraHome(
         )
     }
     var authLoading by remember { mutableStateOf(false) }
-    var subscriptionLoading by remember { mutableStateOf(false) }
-    var selectedSubscriptionPlan by remember { mutableStateOf<SubscriptionPlan?>(null) }
-    var subscriptionCheckoutLoading by remember { mutableStateOf(false) }
-    var subscriptionMessage by remember { mutableStateOf<String?>(null) }
     var authMessage by remember { mutableStateOf<String?>(null) }
 
     val googleSignInLauncher = rememberLauncherForActivityResult(
@@ -724,43 +689,6 @@ private fun LoxaraHome(
             googleSignInLauncher.launch(client.signInIntent)
         } catch (_: Exception) {
             authMessage = "تعذّر بدء Google Sign-In. تحقق من إعدادات التطبيق."
-        }
-    }
-
-    fun startSubscriptionCheckout(plan: SubscriptionPlan) {
-        val token = mobileToken
-        if (token.isNullOrBlank()) {
-            subscriptionMessage = "سجّل الدخول عبر Google أولًا قبل الدفع."
-            return
-        }
-
-        coroutineScope.launch {
-            subscriptionCheckoutLoading = true
-            subscriptionMessage = null
-            try {
-                val response = mobileApiRequest(
-                    path = "/api/mobile/subscriptions/create-order",
-                    method = "POST",
-                    payload = JSONObject().put("plan_id", plan.id),
-                    token = token
-                )
-                val approvalUrl = response.optString("approval_url")
-                if (!isSafePayPalApprovalUrl(approvalUrl)) {
-                    throw IOException(
-                        "لم يُرجع الخادم رابط PayPal صالحًا. يجب تفعيل واجهة الدفع المباشر على الخادم."
-                    )
-                }
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(approvalUrl))
-                )
-                selectedSubscriptionPlan = null
-                menuExpanded = false
-            } catch (e: Exception) {
-                subscriptionMessage = e.message?.take(220)
-                    ?: "تعذّر إنشاء طلب الدفع. حاول مرة أخرى."
-            } finally {
-                subscriptionCheckoutLoading = false
-            }
         }
     }
 
@@ -850,16 +778,7 @@ private fun LoxaraHome(
             return
         }
 
-        if (isVvipGame(game.type)) {
-            try {
-                selectedGame = null
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(VVIP_PRICING_ENDPOINT))
-                )
-            } catch (_: Exception) {
-                errorMessage = "تعذّر فتح صفحة أسعار التعريب الخاص."
-            }
-        } else if (isFreeGame(game.type)) {
+        if (isFreeGame(game.type)) {
             selectedGame = null
             selectedInAppGame = game
         } else {
@@ -1423,7 +1342,7 @@ private fun LoxaraHome(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("الكل", "مجاني", "حصري", "VVIP").forEach { category ->
+            listOf("الكل", "مجاني", "حصري", "VIP").forEach { category ->
                 if (selectedCategory == category) {
                     Button(
                         onClick = {
@@ -1537,7 +1456,8 @@ private fun LoxaraHome(
             else -> {
                 val filteredLibrary = libraryGames.filter { game ->
                     val categoryMatches = selectedCategory == "الكل" ||
-                        game.type.contains(selectedCategory, ignoreCase = true)
+                        if (selectedCategory == "VIP") isVipGame(game.type)
+                        else game.type.contains(selectedCategory, ignoreCase = true)
                     val primaryStore = normalizedStore(game.gameStore)
                     val secondaryStore = normalizedStore(game.gameStore2)
                     val platformStore = if (game.platform.contains("playstation", true) || game.platform.startsWith("PS", true)) "PlayStation" else ""
@@ -1715,7 +1635,7 @@ private fun LoxaraHome(
             OutlinedButton(
                 onClick = { currentPage = "home" },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (currentPage == "subscriptions") "العودة إلى الرئيسية" else "العودة إلى المكتبة") }
+            ) { Text("العودة إلى المكتبة") }
         }
     }
 
@@ -2620,19 +2540,6 @@ private fun GameDetailsDialog(
                     fontSize = 13.sp,
                     textAlign = TextAlign.End
                 )
-                if (game.type.contains("VVIP", ignoreCase = true) &&
-                    game.price != null
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "السعر: ${"%.2f".format(java.util.Locale.US, game.price)} ${game.currency}",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = accent,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End
-                    )
-                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     game.description.ifBlank { "لا يتوفر وصف إضافي لهذه اللعبة." },
@@ -2716,7 +2623,7 @@ private fun LibrarySquareCard(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                game.type,
+                displayGameType(game.type),
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 11.sp,
                 color = accent,
@@ -2794,19 +2701,6 @@ private fun GameCard(
                 )
             }
 
-            if (game.type.contains("VVIP", ignoreCase = true) &&
-            game.price != null
-        ) {
-            Text(
-                "السعر: ${"%.2f".format(java.util.Locale.US, game.price)} ${game.currency}",
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-                textAlign = TextAlign.End
-            )
-            Spacer(Modifier.height(8.dp))
-        }
         Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onOpen,
@@ -2894,58 +2788,6 @@ private fun LoxaraSplashScreen() {
             )
             Spacer(Modifier.height(8.dp))
             Text("جاري تجهيز مكتبتك...", color = NightMuted, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun SubscriptionPlanCard(
-    plan: SubscriptionPlan,
-    accent: Color,
-    cardColor: Color,
-    textColor: Color,
-    mutedColor: Color,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = cardColor)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(horizontalAlignment = Alignment.Start) {
-                Text(plan.price, color = accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onClick) {
-                    Text("اختيار الاشتراك")
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f).padding(start = 12.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    plan.title,
-                    color = textColor,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.End
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(plan.duration, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    plan.description,
-                    color = mutedColor,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.End,
-                    lineHeight = 18.sp
-                )
-            }
         }
     }
 }
