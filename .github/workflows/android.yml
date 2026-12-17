@@ -137,7 +137,7 @@ jobs:
               --title "LOXARA Android $VERSION" \
               --notes "LOXARA Android $VERSION
 
-          - Removed in-app subscription and PayPal purchase flows.
+          - Account access is managed through LOXARA account status.
           - Builds signed APK and Android App Bundle (AAB).
           - Version numbers increment automatically: 2.4.2 through 2.4.9, then 2.5.0.
 
