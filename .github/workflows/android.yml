@@ -3,7 +3,15 @@ name: Build LOXARA Android
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a GitHub release after a successful build"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -65,7 +73,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Restore Release signing key
         env:
@@ -120,6 +128,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Publish downloadable GitHub Release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
