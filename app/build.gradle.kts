@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "net.loxara.android"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "net.loxara.android"
         minSdk = 23
-        targetSdk = 35
-        versionCode = (System.getenv("LOXARA_VERSION_CODE") ?: "2004002").toInt()
-        versionName = System.getenv("LOXARA_VERSION_NAME") ?: "2.4.2"
+        targetSdk = 36
+        versionCode = (System.getenv("LOXARA_VERSION_CODE") ?: "2004004").toInt()
+        versionName = System.getenv("LOXARA_VERSION_NAME") ?: "2.4.4"
     }
 
     signingConfigs {
