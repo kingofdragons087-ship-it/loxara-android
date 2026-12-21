@@ -320,7 +320,7 @@ private suspend fun searchLoxaraGames(query: String): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+                setRequestProperty("User-Agent", "LOXARA-Android/2.4.4")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -386,7 +386,7 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+                setRequestProperty("User-Agent", "LOXARA-Android/2.4.4")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -512,7 +512,7 @@ private suspend fun mobileApiRequest(
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+            setRequestProperty("User-Agent", "LOXARA-Android/2.4.4")
             if (payload != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -1563,7 +1563,7 @@ private fun LoxaraHome(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "الإصدار 2.2.0",
+            "الإصدار 2.4.4",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
@@ -1594,7 +1594,7 @@ private fun LoxaraHome(
             Spacer(Modifier.height(18.dp))
             Text(
                 when (currentPage) {
-                    "favorites" -> "ألعابي المفضلة ♥"
+                    "about" -> "حول تطبيق LOXARA"
                     else -> "ألعابي المفضلة ♥"
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -1604,7 +1604,43 @@ private fun LoxaraHome(
                 textAlign = TextAlign.End
             )
             Spacer(Modifier.height(18.dp))
-            if (currentPage == "favorites") {
+            if (currentPage == "about") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardColor)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text("LOXARA", color = accent, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "تطبيق معلوماتي رسمي لمتابعة مكتبة ألعاب وتعريبات LOXARA، واستعراض تفاصيل الألعاب والإعلانات والتحديثات والوصول إلى موقع LOXARA.",
+                            color = textColor, textAlign = TextAlign.End, fontSize = 14.sp
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text("الإصدار: 2.4.4", color = mutedColor, fontSize = 13.sp)
+                        Text("معرّف التطبيق: net.loxara.android", color = mutedColor, fontSize = 12.sp)
+                        Text("المنصة: Android", color = mutedColor, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://loxara.net/")))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("زيارة موقع LOXARA الرسمي") }
+                Spacer(Modifier.height(8.dp))
+                MessageCard(
+                    text = "هذا التطبيق مخصص للمعلومات والإشعارات وتصفح مكتبة الألعاب. لا يوفّر تنزيل ملفات الألعاب من داخله.",
+                    cardColor = cardColor,
+                    textColor = textColor,
+                    mutedColor = mutedColor
+                )
+            } else if (currentPage == "favorites") {
                 val favoriteGames = (libraryGames + games)
                     .distinctBy { it.url }
                     .filter { it.url in favoriteUrls }
@@ -1837,6 +1873,10 @@ private fun LoxaraHome(
                             currentPage = "favorites"
                             menuExpanded = false
                         }
+                    }
+                    drawerItem("ⓘ", "حول تطبيق LOXARA") {
+                        currentPage = "about"
+                        menuExpanded = false
                     }
                     Spacer(Modifier.height(8.dp))
                     Box(

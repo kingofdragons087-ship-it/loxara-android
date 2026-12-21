@@ -7,7 +7,7 @@
         android:icon="@drawable/loxara_icon"
         android:roundIcon="@drawable/loxara_icon"
         android:allowBackup="false"
-        android:label="LOXARA PRO"
+        android:label="LOXARA"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
