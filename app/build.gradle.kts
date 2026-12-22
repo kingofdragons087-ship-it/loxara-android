@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "net.loxara.android"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         versionCode = (System.getenv("LOXARA_VERSION_CODE") ?: "2004002").toInt()
         versionName = System.getenv("LOXARA_VERSION_NAME") ?: "2.4.2"
