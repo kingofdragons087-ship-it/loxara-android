@@ -587,6 +587,7 @@ private fun LoxaraHome(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
+    var deleteAccountInfoDialog by remember { mutableStateOf(false) }
     var youtubeChannelsExpanded by remember { mutableStateOf(false) }
     val swipeDensity = LocalDensity.current
     val swipeEdgeWidth = with(swipeDensity) { 36.dp.toPx() }
@@ -1839,6 +1840,10 @@ private fun LoxaraHome(
                             menuExpanded = false
                         }
                     }
+                    drawerItem("⌫", "حذف الحساب") {
+                        menuExpanded = false
+                        deleteAccountInfoDialog = true
+                    }
                     drawerItem("ⓘ", "حول تطبيق LOXARA") {
                         menuExpanded = false
                         aboutDialog = true
@@ -1997,6 +2002,44 @@ private fun LoxaraHome(
                         fontSize = 11.sp,
                         textAlign = TextAlign.End
                     )
+                }
+            }
+        }
+    }
+
+    if (deleteAccountInfoDialog) {
+        Dialog(onDismissRequest = { deleteAccountInfoDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NightCard, RoundedCornerShape(22.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    "حذف الحساب",
+                    color = Color(0xFFFF7777),
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "خيار حذف الحساب أُضيف إلى التطبيق، لكن الحذف الفعلي غير مفعّل بعد لأن واجهة الحذف الآمنة في خادم LOXARA لم يتم ربطها. لن يتم حذف أي بيانات من هذا الزر حالياً.",
+                    color = NightText,
+                    fontSize = 14.sp,
+                    lineHeight = 23.sp,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = { deleteAccountInfoDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Gold,
+                        contentColor = Color(0xFF211A0B)
+                    )
+                ) {
+                    Text("إغلاق", fontWeight = FontWeight.Bold)
                 }
             }
         }
