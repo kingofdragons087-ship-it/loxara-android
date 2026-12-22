@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
@@ -282,7 +283,7 @@ class MainActivity : ComponentActivity() {
 
             MaterialTheme(colorScheme = colors) {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                     color = MaterialTheme.colorScheme.background
                 ) {
                     if (showWelcomeSplash) {
@@ -320,7 +321,7 @@ private suspend fun searchLoxaraGames(query: String): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+                setRequestProperty("User-Agent", "LOXARA-Android")
             }
 
             if (connection.responseCode !in 200..299) {
