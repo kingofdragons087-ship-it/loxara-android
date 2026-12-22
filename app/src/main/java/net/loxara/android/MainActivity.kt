@@ -588,6 +588,8 @@ private fun LoxaraHome(
     var menuExpanded by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
     var deleteAccountInfoDialog by remember { mutableStateOf(false) }
+    var deleteAccountLoading by remember { mutableStateOf(false) }
+    var deleteAccountError by remember { mutableStateOf<String?>(null) }
     var youtubeChannelsExpanded by remember { mutableStateOf(false) }
     val swipeDensity = LocalDensity.current
     val swipeEdgeWidth = with(swipeDensity) { 36.dp.toPx() }
@@ -717,6 +719,51 @@ private fun LoxaraHome(
                 if (currentPage == "favorites") currentPage = "home"
                 authMessage = "تم تسجيل الخروج من التطبيق."
                 menuExpanded = false
+            }
+        }
+    }
+
+    fun deleteMobileAccount() {
+        val token = mobileToken
+        if (token.isNullOrBlank()) {
+            deleteAccountError = "سجّل الدخول إلى حسابك أولًا قبل طلب حذفه."
+            return
+        }
+        if (deleteAccountLoading) return
+
+        coroutineScope.launch {
+            deleteAccountLoading = true
+            deleteAccountError = null
+            try {
+                val response = mobileApiRequest(
+                    path = "/api/mobile/account",
+                    method = "DELETE",
+                    token = token
+                )
+                if (!response.optBoolean("success")) {
+                    throw IOException(
+                        response.optString(
+                            "message",
+                            "لم يؤكد الخادم اكتمال حذف الحساب."
+                        )
+                    )
+                }
+
+                // لا نمسح الجلسة المحلية إلا بعد تأكيد نجاح الحذف من الخادم.
+                preferences.edit()
+                    .remove("mobile_api_token")
+                    .remove("mobile_account_json")
+                    .apply()
+                mobileToken = null
+                mobileAccount = null
+                currentPage = "home"
+                deleteAccountInfoDialog = false
+                authMessage = "تم حذف حساب LOXARA بنجاح."
+            } catch (e: Exception) {
+                deleteAccountError = e.message?.take(220)
+                    ?: "تعذّر حذف الحساب. تحقق من الإنترنت وحاول مجددًا."
+            } finally {
+                deleteAccountLoading = false
             }
         }
     }
@@ -2008,7 +2055,14 @@ private fun LoxaraHome(
     }
 
     if (deleteAccountInfoDialog) {
-        Dialog(onDismissRequest = { deleteAccountInfoDialog = false }) {
+        Dialog(
+            onDismissRequest = {
+                if (!deleteAccountLoading) {
+                    deleteAccountInfoDialog = false
+                    deleteAccountError = null
+                }
+            }
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2017,29 +2071,83 @@ private fun LoxaraHome(
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
-                    "حذف الحساب",
+                    "حذف حساب LOXARA",
                     color = Color(0xFFFF7777),
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "خيار حذف الحساب أُضيف إلى التطبيق، لكن الحذف الفعلي غير مفعّل بعد لأن واجهة الحذف الآمنة في خادم LOXARA لم يتم ربطها. لن يتم حذف أي بيانات من هذا الزر حالياً.",
+                    if (mobileAccount == null) {
+                        "يجب تسجيل الدخول إلى الحساب أولًا. إذا تعذّر عليك الوصول إليه، استخدم صفحة طلب حذف الحساب على موقع LOXARA."
+                    } else {
+                        "سيتم تعطيل حسابك وإخفاء بياناته الشخصية وإلغاء جلسات تسجيل الدخول والاشتراكات المرتبطة به. قد تحتفظ LOXARA ببعض سجلات المدفوعات والسجلات التجارية التي يلزم الاحتفاظ بها. لا يمكن التراجع عن هذه العملية."
+                    },
                     color = NightText,
                     fontSize = 14.sp,
                     lineHeight = 23.sp,
                     textAlign = TextAlign.End
                 )
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = { deleteAccountInfoDialog = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Gold,
-                        contentColor = Color(0xFF211A0B)
+
+                if (deleteAccountError != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        deleteAccountError!!,
+                        color = Color(0xFFFF8A80),
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.End
                     )
+                }
+
+                Spacer(Modifier.height(20.dp))
+                if (mobileAccount != null) {
+                    Button(
+                        onClick = { deleteMobileAccount() },
+                        enabled = !deleteAccountLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFB83232),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        if (deleteAccountLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (deleteAccountLoading) "جارٍ حذف الحساب..." else "تأكيد حذف الحساب",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            deleteAccountInfoDialog = false
+                            startGoogleSignIn()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !deleteAccountLoading
+                    ) {
+                        Text("تسجيل الدخول عبر Google")
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (!deleteAccountLoading) {
+                            deleteAccountInfoDialog = false
+                            deleteAccountError = null
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !deleteAccountLoading
                 ) {
-                    Text("إغلاق", fontWeight = FontWeight.Bold)
+                    Text("إلغاء")
                 }
             }
         }
