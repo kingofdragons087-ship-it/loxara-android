@@ -387,7 +387,7 @@ private suspend fun fetchLoxaraLibrary(): SearchResponse =
                 connectTimeout = 12000
                 readTimeout = 15000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+                setRequestProperty("User-Agent", "LOXARA-Android")
             }
 
             if (connection.responseCode !in 200..299) {
@@ -513,7 +513,7 @@ private suspend fun mobileApiRequest(
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "LOXARA-PRO-Android/2.1.0")
+            setRequestProperty("User-Agent", "LOXARA-Android")
             if (payload != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -1613,7 +1613,7 @@ private fun LoxaraHome(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "الإصدار 2.2.0",
+            "الإصدار ${BuildConfig.VERSION_NAME}",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             fontSize = 12.sp,
