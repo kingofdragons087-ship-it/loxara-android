@@ -2,7 +2,7 @@ name: Build LOXARA Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/3.0.0]
   workflow_dispatch:
 
 permissions:
@@ -20,29 +20,15 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Calculate next app version
-        id: app_version
+      - name: Set LOXARA 3.0.0 version
         run: |
-          git fetch --tags --force
-          LAST_TAG="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
-          CURRENT="${LAST_TAG#v}"
-          if ! [[ "$CURRENT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            CURRENT="2.4.1"
-          fi
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-          if [ "$PATCH" -lt 9 ]; then
-            PATCH=$((PATCH + 1))
-          else
-            MINOR=$((MINOR + 1))
-            PATCH=0
-          fi
-          VERSION="$MAJOR.$MINOR.$PATCH"
-          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          VERSION="3.0.0"
+          VERSION_CODE="3000000"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "LOXARA_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
           echo "LOXARA_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
-          echo "Next LOXARA version: $VERSION (code $VERSION_CODE)"
+          echo "Building LOXARA $VERSION (code $VERSION_CODE)"
 
       - name: Restore Firebase configuration
         env:
@@ -139,6 +125,6 @@ jobs:
 
           - Account access is managed through LOXARA account status.
           - Builds signed APK and Android App Bundle (AAB).
-          - Version numbers increment automatically: 2.4.2 through 2.4.9, then 2.5.0.
+          - Version 3.0.0 includes the account privacy and Android API 36 update.
 
           Install the signed APK on your Android device. Upload the AAB to Google Play Console."
