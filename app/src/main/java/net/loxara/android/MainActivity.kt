@@ -586,6 +586,7 @@ private fun LoxaraHome(
         mutableStateOf<UpcomingAnnouncement?>(null)
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var aboutDialog by remember { mutableStateOf(false) }
     var youtubeChannelsExpanded by remember { mutableStateOf(false) }
     val swipeDensity = LocalDensity.current
     val swipeEdgeWidth = with(swipeDensity) { 36.dp.toPx() }
@@ -1838,6 +1839,10 @@ private fun LoxaraHome(
                             menuExpanded = false
                         }
                     }
+                    drawerItem("ⓘ", "حول تطبيق LOXARA") {
+                        menuExpanded = false
+                        aboutDialog = true
+                    }
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
@@ -1992,6 +1997,50 @@ private fun LoxaraHome(
                         fontSize = 11.sp,
                         textAlign = TextAlign.End
                     )
+                }
+            }
+        }
+    }
+
+    if (aboutDialog) {
+        Dialog(onDismissRequest = { aboutDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NightCard, RoundedCornerShape(22.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    "حول تطبيق LOXARA",
+                    color = Gold,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "تطبيق LOXARA هو الواجهة الرسمية لمكتبة LOXARA، يتيح لك استكشاف الألعاب والتعريبات ومتابعة آخر الإعلانات وإدارة ألعابك المفضلة.",
+                    color = NightText,
+                    fontSize = 14.sp,
+                    lineHeight = 23.sp,
+                    textAlign = TextAlign.End
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "الموقع الرسمي: www.loxara.net",
+                    color = GoldLight,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = { aboutDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Gold,
+                        contentColor = Color(0xFF211A0B)
+                    )
+                ) {
+                    Text("إغلاق", fontWeight = FontWeight.Bold)
                 }
             }
         }
