@@ -696,6 +696,26 @@ private fun LoxaraHome(
         }
     }
 
+    fun clearGoogleSignInSession() {
+        runCatching {
+            val options = GoogleSignInOptions.Builder(
+                GoogleSignInOptions.DEFAULT_SIGN_IN
+            )
+                .requestEmail()
+                .requestIdToken(context.getString(R.string.google_web_client_id))
+                .build()
+            GoogleSignIn.getClient(context, options).signOut()
+        }
+    }
+
+    fun openLoxaraPage(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            authMessage = "تعذّر فتح الصفحة. تحقق من وجود متصفح على جهازك."
+        }
+    }
+
     fun signOutMobileAccount() {
         val token = mobileToken
         coroutineScope.launch {
@@ -710,6 +730,7 @@ private fun LoxaraHome(
             } catch (_: Exception) {
                 // نمسح الجلسة المحلية حتى لو تعذّر الاتصال بالخادم.
             } finally {
+                clearGoogleSignInSession()
                 preferences.edit()
                     .remove("mobile_api_token")
                     .remove("mobile_account_json")
@@ -750,6 +771,7 @@ private fun LoxaraHome(
                 }
 
                 // لا نمسح الجلسة المحلية إلا بعد تأكيد نجاح الحذف من الخادم.
+                clearGoogleSignInSession()
                 preferences.edit()
                     .remove("mobile_api_token")
                     .remove("mobile_account_json")
@@ -1889,7 +1911,16 @@ private fun LoxaraHome(
                     }
                     drawerItem("⌫", "حذف الحساب") {
                         menuExpanded = false
+                        deleteAccountError = null
                         deleteAccountInfoDialog = true
+                    }
+                    drawerItem("▤", "سياسة الخصوصية") {
+                        menuExpanded = false
+                        openLoxaraPage("https://loxara.net/privacy")
+                    }
+                    drawerItem("§", "شروط الاستخدام") {
+                        menuExpanded = false
+                        openLoxaraPage("https://loxara.net/terms")
                     }
                     drawerItem("ⓘ", "حول تطبيق LOXARA") {
                         menuExpanded = false
@@ -2078,10 +2109,13 @@ private fun LoxaraHome(
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    if (mobileAccount == null) {
-                        "يجب تسجيل الدخول إلى الحساب أولًا. إذا تعذّر عليك الوصول إليه، استخدم صفحة طلب حذف الحساب على موقع LOXARA."
-                    } else {
-                        "سيتم تعطيل حسابك وإخفاء بياناته الشخصية وإلغاء جلسات تسجيل الدخول والاشتراكات المرتبطة به. قد تحتفظ LOXARA ببعض سجلات المدفوعات والسجلات التجارية التي يلزم الاحتفاظ بها. لا يمكن التراجع عن هذه العملية."
+                    when {
+                        mobileAccount?.type == "owner" ->
+                            "حساب المالك محمي ولا يمكن حذفه من التطبيق. يمكنك التواصل مع دعم LOXARA عند الحاجة."
+                        mobileAccount == null ->
+                            "يمكنك طلب حذف حسابك عبر الموقع حتى إذا تعذّر عليك تسجيل الدخول إلى التطبيق. إذا كان الحساب متاحًا، يمكنك أيضًا تسجيل الدخول ثم تنفيذ الحذف من هنا."
+                        else ->
+                            "سيتم تعطيل حسابك وإخفاء بياناته الشخصية وإبطال جلسات تسجيل الدخول والرموز المرتبطة به. قد تحتفظ LOXARA ببعض سجلات المدفوعات والسجلات التجارية لأسباب قانونية أو محاسبية أو أمنية. لا يمكن التراجع عن هذه العملية."
                     },
                     color = NightText,
                     fontSize = 14.sp,
@@ -2101,7 +2135,14 @@ private fun LoxaraHome(
                 }
 
                 Spacer(Modifier.height(20.dp))
-                if (mobileAccount != null) {
+                if (mobileAccount?.type == "owner") {
+                    Text(
+                        "حساب المالك محمي من الحذف.",
+                        color = GoldLight,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.End
+                    )
+                } else if (mobileAccount != null) {
                     Button(
                         onClick = { deleteMobileAccount() },
                         enabled = !deleteAccountLoading,
@@ -2135,6 +2176,18 @@ private fun LoxaraHome(
                     ) {
                         Text("تسجيل الدخول عبر Google")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (!deleteAccountLoading) {
+                            openLoxaraPage("https://loxara.net/delete-account")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !deleteAccountLoading
+                ) {
+                    Text("طلب الحذف عبر موقع LOXARA")
                 }
 
                 OutlinedButton(
