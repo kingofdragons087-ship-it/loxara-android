@@ -13,8 +13,8 @@ android {
         applicationId = "net.loxara.android"
         minSdk = 23
         targetSdk = 36
-        versionCode = (System.getenv("LOXARA_VERSION_CODE") ?: "2004002").toInt()
-        versionName = System.getenv("LOXARA_VERSION_NAME") ?: "2.4.2"
+        versionCode = (System.getenv("LOXARA_VERSION_CODE") ?: "3000000").toInt()
+        versionName = System.getenv("LOXARA_VERSION_NAME") ?: "3.0.0"
     }
 
     signingConfigs {
